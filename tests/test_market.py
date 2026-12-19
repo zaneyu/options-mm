@@ -50,6 +50,17 @@ def test_fwd_without_fit_is_stale():
     assert src == "stale" and np.isnan(F[0])
 
 
+def test_fwd_without_index_prints():  # a day with no option prints: perp while candles are fresh, then stale
+    dm, t, r = synth.planted_dm(30_000, 30_000)
+    dm.idx_t, dm.idx_px = np.zeros(0, np.int64), np.zeros(0)
+    F, src = fwd_at(dm, t, [r.E])
+    assert src == "perp" and F[0] == approx(r.F_H * r.perp_t / r.perp_H)
+    dm, t, r = synth.planted_dm(30_000, 400_000)
+    dm.idx_t, dm.idx_px = np.zeros(0, np.int64), np.zeros(0)
+    F, src = fwd_at(dm, t, [r.E])
+    assert src == "stale" and np.isnan(F[0])
+
+
 def test_fit_for_strict_and_walk_back():
     dm = synth._flat_dm()
     H10, H11 = ts("2025-03-03 10:00"), ts("2025-03-03 11:00")

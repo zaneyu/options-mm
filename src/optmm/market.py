@@ -94,8 +94,12 @@ def forwards(dm: DayMarket, t_ms, expiry_ms) -> tuple[np.ndarray, np.ndarray]:
     H = t // HOUR_MS * HOUR_MS
     i = _last(dm.idx_t, t)
     has_idx = i >= 0
-    idx_age = np.where(has_idx, t - dm.idx_t[np.clip(i, 0, None)], np.iinfo(np.int64).max)
-    idx_now = np.where(has_idx, dm.idx_px[np.clip(i, 0, None)] if len(dm.idx_px) else np.nan, np.nan)
+    if len(dm.idx_t):
+        idx_age = np.where(has_idx, t - dm.idx_t[np.clip(i, 0, None)], np.iinfo(np.int64).max)
+        idx_now = np.where(has_idx, dm.idx_px[np.clip(i, 0, None)], np.nan)
+    else:  # a day without option prints: the perp or stale path
+        idx_age = np.full(t.shape, np.iinfo(np.int64).max)
+        idx_now = np.full(t.shape, np.nan)
     p_t = snapshot.perp_at(dm.perp, t)
     p_H = snapshot.perp_at(dm.perp, H)
     if dm.perp is None or dm.perp.empty:

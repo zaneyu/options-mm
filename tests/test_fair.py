@@ -56,7 +56,9 @@ def test_wild_data_would_be_seen_at_L0():  # each wild set is visible to a zero-
             a = quote_inputs(o, dm, mb, source, 0, lst)
             b = quote_inputs(o, *synth.with_wild_data(dm, mb, o, 1000), source, 0, lst)
             assert a.F[0] != b.F[0]
-        assert a.sigma[0] != b.sigma[0]  # the mark source sees the wild mark IV
+            # mark sees the wild mark IV; ssvi (sticky strike) moves only when an hour edge lies in (t - L, t]
+            if source == "mark" or (o.t_ms[0] - 1000) // 3_600_000 != o.t_ms[0] // 3_600_000:
+                assert a.sigma[0] != b.sigma[0]
 
 
 def test_quote_inputs_fields():
@@ -133,4 +135,5 @@ def test_fair_never_reads_iv():  # the anti-goal pin: no `iv` name or "iv" key a
         tree = ast.parse(inspect.getsource(mod))
         names = {n.id for n in ast.walk(tree) if isinstance(n, ast.Name)}
         strs = {n.value for n in ast.walk(tree) if isinstance(n, ast.Constant) and isinstance(n.value, str)}
-        assert "iv" not in names and "iv" not in strs
+        attrs = {n.attr for n in ast.walk(tree) if isinstance(n, ast.Attribute)}
+        assert "iv" not in names and "iv" not in strs and "iv" not in attrs

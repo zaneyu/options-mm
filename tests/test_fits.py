@@ -79,6 +79,16 @@ def test_basis_index_is_last_non_block_print(two_days):
     assert build_hour("BTC", H).basis_index == t["index_price"].iloc[-1]
 
 
+def test_basis_index_looks_back_before_the_hour(two_days):  # an empty hour: the last print <= H, earlier
+    lo, hi = H - pd.Timedelta(hours=2), H
+    t = store.load_trades("BTC", lo, hi)
+    gone = t[t["timestamp"] > int((H - pd.Timedelta(hours=1)).value // 1_000_000) - 600_000]
+    synth.delete_trades(two_days, "BTC", gone["trade_id"])  # no print in [H - 1h - 10 min, H]
+    left = t[~t["trade_id"].isin(gone["trade_id"]) & t["block_trade_id"].isna()].sort_values("timestamp",
+                                                                                              kind="stable")
+    assert len(left) and build_hour("BTC", H).basis_index == left["index_price"].iloc[-1]
+
+
 def test_ssvi_iv_sticky_strike():
     fit = synth.flat_fit(H, F=101_000.0)
     e, K = synth.E0, np.array([90_000.0, 101_000.0, 120_000.0])

@@ -55,7 +55,7 @@ class HourFit:
     ``params`` is A's SSVI fit (None when there is no curve or the fit failed); ``T`` maps each fitted expiry to its
     year fraction at ``at`` (A's ``Snapshot.T``); ``curve_inputs`` is ``(future_px, perp_px, parity)`` or None when
     the perp has no candle in the hour before ``at``; ``basis_index`` is the ``index_price`` of the last non-block
-    print in [at - 1h, at] (NaN if none).
+    print at or before ``at``, looking back one day (NaN if none).
     """
 
     at: pd.Timestamp
@@ -180,6 +180,8 @@ def _build(currency: str, H, exclude_ids, cache: Path | None) -> HourFit:
     excl = frozenset(str(i) for i in exclude_ids)
     trades = _drop(store.load_trades(currency, H - HOUR * FROZEN_CFG.window_h, H), excl)
     basis = _basis_index(trades)
+    if not np.isfinite(basis):  # no print in the hour: the last non-block print <= H, looking back a day
+        basis = _basis_index(_drop(store.load_trades(currency, H - DAY, H - HOUR * FROZEN_CFG.window_h - MS), excl))
     try:
         inp = _curve_inputs(H, currency, trades)
     except ValueError:
