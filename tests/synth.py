@@ -480,7 +480,8 @@ class PlantedDay:
 
 
 def planted_day(outside=False, own_perturbed=False, drop_fit_hour=None, order_at=None, no_delivery=False,
-                no_perp=False, gap_min=0, poison_after_end=False, orders="default", wild_edge=False, seed=None):
+                no_perp=False, gap_min=0, poison_after_end=False, orders="default", wild_edge=False, seed=None,
+                day=PD_DAY):
     """A hand-built BTC day (2025-03-07) for the event loop, priced off PLANTED at ``pd_spot``.
 
     Market: index prints every 10 s (plus each print's own index), perp candles at S (1 + 8 bp), USDC at
@@ -503,11 +504,14 @@ def planted_day(outside=False, own_perturbed=False, drop_fit_hour=None, order_at
     (10x index prints and candles closing after 23:59:59, a wild 00:00 fit, a big order at 23:59:59.500);
     ``wild_edge`` (a wild 01:00 fit and 10x index prints in (00:59:59.5, 01:00:00.5]).
     ``seed`` (default: not ``outside``): long 5 C95k expiring 08:00, short 3 P100k on E1.
+    ``day`` (default ``PD_DAY``): the same market on another date, for multi-day runs. ``orders="late"``: one buy
+    C100k 1.0 through our ask at 23:59:59.600; ``orders="early"``: buys C100k 1.0 through our ask at 00:00:00.300 and
+    00:00:00.700.
     """
     from optmm import fair, flow, market
     from optmm.sim import DayInputs
 
-    D0 = to_ms(PD_DAY)
+    D0 = to_ms(day)
     seed = (not outside) if seed is None else seed
     n2 = {K: opt_name("BTC", PD_E2, K, "C") for K in (100_000, 101_000, 102_000, 104_000, 105_000)}
     p2 = {K: opt_name("BTC", PD_E2, K, "P") for K in (95_000, 98_000)}
@@ -516,7 +520,7 @@ def planted_day(outside=False, own_perturbed=False, drop_fit_hour=None, order_at
     rows = []  # (name, direction, t, amount, price, mark)
 
     def order(name, side, hms, amount, how):
-        t = to_ms(f"{PD_DAY.date()} {hms}")
+        t = to_ms(f"{day.date()} {hms}")
         m = _pd_mark(name, t)
         if outside or how == "fair":
             p = m
@@ -537,6 +541,11 @@ def planted_day(outside=False, own_perturbed=False, drop_fit_hour=None, order_at
         order(n2[100_000], "buy", "13:10:00.000", 1.0, "through")
         order(n2[104_000], "buy", "13:10:00.500", 0.3, "through")
         order(n2[101_000], "buy", "13:10:01.500", 1.0, "through")
+    elif orders == "late":
+        order(n2[100_000], "buy", "23:59:59.600", 1.0, "through")
+    elif orders == "early":
+        order(n2[100_000], "buy", "00:00:00.300", 1.0, "through")
+        order(n2[100_000], "buy", "00:00:00.700", 1.0, "through")
     elif orders == "edge":
         order(n2[100_000], "buy", "01:00:00.500", 0.5, "through")
     else:
@@ -594,25 +603,25 @@ def planted_day(outside=False, own_perturbed=False, drop_fit_hour=None, order_at
         usdc = usdc.where(~late, 10 * usdc)
     o = np.argsort(idx_t, kind="stable")
     idx_t, idx_px = idx_t[o], idx_px[o]
-    fits = {PD_DAY + pd.Timedelta(hours=h): _pd_fit(PD_DAY + pd.Timedelta(hours=h)) for h in range(-1, 25)}
+    fits = {day + pd.Timedelta(hours=h): _pd_fit(day + pd.Timedelta(hours=h)) for h in range(-1, 25)}
     if drop_fit_hour is not None:
-        H = PD_DAY + pd.Timedelta(hours=drop_fit_hour)
+        H = day + pd.Timedelta(hours=drop_fit_hour)
         fits[H] = HourFit(H, None, {}, None, fits[H].basis_index)
     if wild_edge:
-        H = PD_DAY + pd.Timedelta(hours=1)
+        H = day + pd.Timedelta(hours=1)
         fits[H] = _pd_fit(H, wild=True)
     if poison_after_end:
-        H = PD_DAY + pd.Timedelta(hours=24)
+        H = day + pd.Timedelta(hours=24)
         fits[H] = _pd_fit(H, wild=True)
-    dm = market.DayMarket("BTC", PD_DAY, idx_t, idx_px, perp, usdc, fits)
+    dm = market.DayMarket("BTC", day, idx_t, idx_px, perp, usdc, fits)
     orders_ = flow.build_orders(df, include_combos=True)
     mb = fair.mark_book(df, dm, names=orders_.names)
     print_t = flow.print_times(df)
     prior = {n: D0 - 3 * HOUR_MS for n in orders_.names}
     delivery = pd.DataFrame({"date": pd.Series([], dtype=str), "delivery_price": pd.Series([], dtype=float)}) \
-        if no_delivery else pd.DataFrame({"date": [str(PD_DAY.date())],
-                                          "delivery_price": [float(pd_spot(to_ms(PD_E0)))]})
+        if no_delivery else pd.DataFrame({"date": [str(day.date())],
+                                          "delivery_price": [float(pd_spot(to_ms(day) + 8 * HOUR_MS))]})
     hrs = D0 + HOUR_MS * np.arange(24, dtype=np.int64)
     funding = pd.DataFrame({"timestamp": hrs, "interest_1h": PD_FUNDING_1H})
     inp = DayInputs(orders_, dm, mb, print_t, prior, delivery, funding)
-    return PlantedDay(PD_DAY, inp, [(n0, 5.0), (n1, -3.0)] if seed else [])
+    return PlantedDay(day, inp, [(n0, 5.0), (n1, -3.0)] if seed else [])

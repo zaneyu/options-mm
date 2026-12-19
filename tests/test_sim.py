@@ -176,3 +176,30 @@ def test_crossed_withdrawn_row():  # the crossed 05:00 order fills nothing when 
 def test_unfitted_expiry_keeps_a_finite_reference():  # E0 is not in any planted fit's T: theta_at, no held sigma
     r = run_planted()
     assert r.counts["held_sigma"] == 0 and np.isfinite(r.daily["pnl"].iloc[0])
+
+
+def test_two_days_carry_state():  # a fill in (24:00 - L, 24:00) and a hedge due at 24:00 carry into the next day
+    cfg = replace(CFG, band=0.2)
+    d1 = planted_day(orders="late")
+    d2 = planted_day(orders="early", seed=False, day=PD_DAY + pd.Timedelta(days=1))
+    D1 = to_ms(d2.day)
+    st = sim.new_state(cfg, QCFG)
+    st.book = d1.seed_book()
+    st, r1 = sim.run_day(d1.day, d1.inp, cfg, QCFG, st)
+    t_late = ms("23:59:59.600")
+    assert r1.fills["t_ms"].tolist() == [t_late] and r1.fills["qty"].iloc[0] == 1.0
+    assert st.hedger.due_ms == D1  # decided at or after the late fill, due at the next day's first candle close
+    st, r2 = sim.run_day(d2.day, d2.inp, cfg, QCFG, st)
+    d = r2.daily.iloc[0]
+    assert abs(d["pnl"] - (d["edge_ref"] + sum(d[k] for k in TERMS) + d["settlement"] + d["basis"] - d["fee_option"]
+                           - d["fee_hedge"] - d["slip_hedge"] - d["fee_delivery"])) < 1e-9
+    assert np.isfinite(d["pnl"]) and d["n_fills"] == 1
+    assert r2.hedges["t_ms"].iloc[0] == D1  # the hedge due at 24:00 runs at the next day's start
+    # the late fill rests our ask at Q - 1 = 0 until 00:00:00.600: the 00:00:00.300 order gets nothing, 00:00:00.700 fills
+    assert r2.fills["t_ms"].tolist() == [D1 + 700] and r2.fills["qty"].iloc[0] == 1.0
+    # known inventory across midnight: the late fill is known from t - L >= its time, through the remapped event log
+    i = st.book.names.index(r1.fills["inst"].iloc[0])
+    k_before, k_after = st.book.known_qty(D1 + 599, 1000)[i], st.book.known_qty(D1 + 600, 1000)[i]
+    assert k_after - k_before == -1.0
+    # the reference's held state carried: no fill lacked a reference, no sigma was held
+    assert r2.counts["no_ref_fill"] == 0 and r2.counts["held_sigma"] == 0 and st.ratio
