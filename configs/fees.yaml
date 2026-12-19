@@ -7,7 +7,11 @@
 #   - Wayback 2025-11-14 (20251114154216): "0.03% of the underlying (0.0003 BTC) ... capped at 12.5%" for both
 #     Maker Fee and Taker Fee columns, BTC and ETH; "Standard 3 / 3" in the upcoming-tiers table.
 #   - Wayback 2025-04-15 (20250415041842): BTC and ETH options, maker and taker both 0.03% / 0.0003, capped 12.5%.
-#   Not re-scraped: the 2025-04-30, 07-14, 09-06 snapshots A lists (rate limited); A found no change across them.
+#   - Wayback 2025-04-30 (20250430235209), 2025-07-14 (20250714154146), 2025-09-06 (20250906173400): BTC and ETH
+#     options, maker and taker both 0.03% of the underlying (0.0003), capped at 12.5% of the option's price.
+#   All five snapshots A lists through 2025-11-14 (04-15, 04-30, 07-14, 09-06, 11-14) were scraped for the maker
+#   column and show no change in the maker rate; the later 2026 snapshots were not scraped (the live page covers
+#   2026-12-19).
 # get_instrument (2026-12-19, BTC-29JAN27-100000-C and ETH-29JAN27-1500-C): maker_commission = taker_commission
 #   = 0.0003.
 # The rate before 2025-04-15 (Dec 2024 - Apr 2025) is NOT confirmed by any archived page; it is carried back from the
