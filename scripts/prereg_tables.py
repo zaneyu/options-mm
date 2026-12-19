@@ -7,7 +7,8 @@ writes, next to them:
   365 days) whose one-sided HAC (5 lags) bound covers 0. ``q1_pnl`` decides the method: ``hac`` at >= 0.90, else
   ``weekly`` (non-overlapping 7-day means from the split's first day, t-test).
 - ``power.csv``: per endpoint and method, the design mean, sd, LRV (5 lags), weekly sd and the MDE at n_holdout = 365
-  (``primary`` marks the chosen method). Endpoints: ``q1_pnl`` (chosen daily pnl), ``q2_diff`` (chosen - other_source),
+  (``primary`` marks the chosen method). Endpoints: ``q1_pnl`` (chosen daily pnl), ``q2_diff`` (ssvi - mark: the
+  ssvi configuration of chosen / other_source minus the mark one, whichever is chosen),
   ``q3_diff`` (kappa_alt - kappa0; Q3's MDE), and the secondary Q1 estimates ``sec_spread`` and ``sec_carry``
   (``optmm.infer.SECONDARY``).
 - ``size.csv``: size under skew of ``q1_pnl`` for each method (iid resamples of the centred design values): the
@@ -15,8 +16,9 @@ writes, next to them:
 - ``delta.csv``: delta = 0.10 x the chosen configuration's design mean |daily sum edge_ref| (delta_Q3 = delta).
 
 It records all of this under ``inference`` in ``frozen.json`` (rewritten in run_design's format; the other keys are
-kept). Series are calendar-aligned from the split's first day (``lock.DESIGN_START``), so the weekly means start
-there; a day the sim did not run is NaN (``weekly`` drops an all-NaN week). The sim writes a row for every day it
+kept), and ``eth_sizing_sha256``, the sha256 of ``design/ETH/sizing.csv`` (the ETH sensitivity row's limits; None if
+that file is absent, which run_holdout refuses). Series are calendar-aligned from the split's first day
+(``lock.DESIGN_START``), so the weekly means start there; a day the sim did not run is NaN (``weekly`` drops an all-NaN week). The sim writes a row for every day it
 runs, no-fill days included (``sim._Day.run`` always closes the day).
 """
 
@@ -30,7 +32,7 @@ import numpy as np
 import pandas as pd
 from volsurface import stats
 
-from optmm import infer, lock
+from optmm import infer, lock, select
 
 ENDPOINTS = ("q1_pnl", "q2_diff", "q3_diff", *infer.SECONDARY)
 DECIDES = "q1_pnl"
@@ -51,6 +53,14 @@ def _series(daily: pd.DataFrame, key: str, cal: pd.DatetimeIndex) -> pd.DataFram
     return d.set_index("day").sort_index().reindex(cal)
 
 
+def q2_keys(fz: dict) -> dict:
+    """``{"ssvi": key, "mark": key}`` of chosen and other_source (Q2 is ssvi - mark whichever is chosen)."""
+    by_fair = {select.parse_key(fz[r]).fair: fz[r] for r in ("chosen", "other_source")}
+    if set(by_fair) != {"ssvi", "mark"}:
+        raise ValueError(f"chosen and other_source must be one ssvi and one mark configuration: {by_fair}")
+    return by_fair
+
+
 def endpoints(daily: pd.DataFrame, fz: dict) -> tuple[dict, pd.DataFrame]:
     """Calendar-aligned design series of every endpoint (NaN on a day either side lacks) and the chosen
     configuration's daily rows on that calendar."""
@@ -61,7 +71,8 @@ def endpoints(daily: pd.DataFrame, fz: dict) -> tuple[dict, pd.DataFrame]:
     cal = pd.date_range(lock.DESIGN_START, daily["day"].max(), freq="D")  # weekly means start at the split's day 1
     ch = _series(daily, fz["chosen"], cal)
     out = {"q1_pnl": ch["pnl"].to_numpy(float),
-           "q2_diff": (ch["pnl"] - _series(daily, fz["other_source"], cal)["pnl"]).to_numpy(float),
+           "q2_diff": (_series(daily, q2_keys(fz)["ssvi"], cal)["pnl"]
+                       - _series(daily, q2_keys(fz)["mark"], cal)["pnl"]).to_numpy(float),
            "q3_diff": (_series(daily, fz["kappa_alt"], cal)["pnl"]
                        - _series(daily, fz["kappa0"], cal)["pnl"]).to_numpy(float)}
     for name, spec in infer.SECONDARY.items():
@@ -137,12 +148,16 @@ def main(currency="BTC", out=None) -> int:
         "mde": {k: float(v) for k, v in prim.items()},
         "crit_nominal": float(sz["crit_nominal"]), "crit_size_corrected": float(sz["crit"]),
         "fpr_nominal": float(sz["fpr"]), "size_n_sims": int(sz["n_sims"]),
-        "q2": "two-sided paired HAC (5 lags) 95% CI of chosen - other_source; a claim only if it excludes 0",
+        "q2": "two-sided paired HAC (5 lags) 95% CI of daily pnl ssvi - mark (the ssvi and mark configurations of "
+              "chosen / other_source, whichever is chosen); a claim only if it excludes 0",
+        "q2_ssvi": q2_keys(fz)["ssvi"], "q2_mark": q2_keys(fz)["mark"],
         "q3": {"n_boot": infer.Q3_BOOT, "mean_block": infer.Q3_BLOCK, "seed": 0, "mde_endpoint": "q3_diff"},
         "secondary": {k: v["label"] + ": " + " ".join(f"{'+' if s > 0 else '-'}{c}" for c, s in v["terms"].items())
                       for k, v in infer.SECONDARY.items()},
         "tables_sha256": {f: _sha256(d / f) for f in files},
     }
+    eth = root / "design" / "ETH" / "sizing.csv"  # the ETH sensitivity row's limits, pinned with the prereg
+    fz["eth_sizing_sha256"] = _sha256(eth) if eth.is_file() else None
     _write_json(d / "frozen.json", fz)
     print(f"prereg_tables {cur}: method {method} (coverage {c_q1:.3f}), delta {fz['inference']['delta']:.6g}, "
           f"mde {fz['inference']['mde']}, size-corrected crit {fz['inference']['crit_size_corrected']:.4g}")

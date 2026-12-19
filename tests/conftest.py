@@ -31,8 +31,9 @@ def a_locked(monkeypatch):
 
 @pytest.fixture
 def store_root(tmp_path, monkeypatch):
-    """A's store reads from tmp_path."""
+    """A's store reads from tmp_path, a synthetic store (``OPTMM_SYNTHETIC_STORE=1`` lets run_holdout's smoke run)."""
     monkeypatch.setenv("VOLSURFACE_DATA", str(tmp_path))
+    monkeypatch.setenv("OPTMM_SYNTHETIC_STORE", "1")
     return tmp_path
 
 

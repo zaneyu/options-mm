@@ -3,7 +3,9 @@
 Outputs go to ``{out}/holdout/BTC/`` (``out`` defaults to the repo's ``results/``); the caches are
 ``config.cache_dir(out, "holdout", CUR)`` for BTC and ETH. ``smoke=True`` runs only the last ``SMOKE_DAYS`` holdout
 days (so the terminal day is exercised), with one process, into ``{out}/holdout_smoke/BTC/`` and the caches
-``{out}/cache/holdout_smoke/{CUR}``, so it never touches the real outputs, caches or checkpoints.
+``{out}/cache/holdout_smoke/{CUR}``, so it never touches the real outputs, caches or checkpoints. Smoke refuses
+(``smoke_refusal``) unless ``OPTMM_SYNTHETIC_STORE=1`` (test fixtures only) and ``VOLSURFACE_DATA`` points at a
+synthetic store, never a real one: on real data it would show holdout days outside the recorded run.
 
 **Gate** (``refusal``; ``main`` returns 1 and writes nothing):
 
@@ -12,11 +14,13 @@ days (so the terminal day is exercised), with one process, into ``{out}/holdout_
   line, lower-case hex), equal to the sha256 of ``{out}/design/BTC/frozen.json``;
 - ``{out}/design/BTC/sizing.csv`` still has frozen.json's ``sizing_sha256``;
 - frozen.json has the four roles and the ``inference`` block written by ``prereg_tables`` (method, delta, MDEs and
-  the size-corrected critical value are used from there, never recomputed on holdout data).
+  the size-corrected critical value are used from there, never recomputed on holdout data);
+- ``{out}/design/ETH/sizing.csv`` exists with frozen.json's ``eth_sizing_sha256`` (written by ``prereg_tables``).
 
 **Never rerun.** Each finished stage is recorded in ``stages.json`` with the sha256 of its output files. Without
 ``resume``, ``main`` refuses (1) if ``summary.json`` exists or a requested stage is already finished. With
-``resume`` it refuses if a finished stage's outputs changed, and otherwise runs only the unfinished stages.
+``resume`` it refuses if a finished stage's outputs changed or it ran under other code (``code_sha256`` and
+``script_sha256``, recorded per stage), and otherwise runs only the unfinished stages.
 
 Stages, in this order:
 
@@ -45,6 +49,7 @@ import hashlib
 import importlib.util
 import json
 import math
+import os
 import pickle
 import re
 import sys
@@ -54,7 +59,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from volsurface import stats
+from volsurface import periods, stats
 from volsurface.attribution import TERMS
 
 from optmm import attrib, config, infer, lock, markouts, report, runner, select
@@ -87,6 +92,9 @@ SENSITIVITY = {"q0": {"q": 0.0}, "q1": {"q": 1.0}, "L5": {"L_s": 5.0}, "L60": {"
                "combos": {"combos": True}, "crossed_withdraw": {"crossed": "withdraw"}, "eth": {"currency": "ETH"}}
 SUM_COLS = [c for c in attrib.DAILY_COLS if c not in ("day", "vega_b0", "vega_b1", "vega_b2", "gamma_usd")]
 COSTS = ("fee_option", "fee_hedge", "slip_hedge", "fee_delivery")
+SMOKE_ENV = "OPTMM_SYNTHETIC_STORE"  # test-only: the store_root fixture sets it to "1"
+SCRIPT_FILES = (Path(__file__).resolve(), Path(__file__).resolve().parent / "run_design.py",
+                *(Path(m.__file__).resolve() for m in (infer, report, select)))
 LIQ_LABEL = "sensitivity: the terminal book liquidated across h (longs at sigma_ref - h, shorts at sigma_ref + h)"
 
 
@@ -127,7 +135,44 @@ def refusal(currency: str, root) -> str | None:
         return "sizing.csv is not the one frozen.json records (sizing_sha256)"
     if any(r not in fz for r in ROLES) or "inference" not in fz:
         return "frozen.json lacks the frozen roles or the inference block (run prereg_tables before the prereg)"
+    eth = Path(root) / "design" / "ETH" / "sizing.csv"
+    if not eth.is_file():
+        return f"missing {eth} (the ETH sensitivity row's limits)"
+    if fz.get("eth_sizing_sha256") != _sha256(eth):
+        return "design/ETH/sizing.csv is not the one frozen.json records (eth_sizing_sha256)"
     return None
+
+
+def _real_roots() -> set[Path]:
+    home = Path.home()
+    roots = [home / "vol-surface-data", home / "options-mm-data", Path(periods.REPO_ROOT) / "data"]
+    if os.environ.get("OPTMM_DATA"):
+        roots.append(Path(os.environ["OPTMM_DATA"]))
+    return {p.expanduser().resolve() for p in roots}
+
+
+def smoke_refusal() -> str | None:
+    """Why ``--smoke`` may not run, or None. Smoke records nothing in the real ledger, so on real data it would be a
+    look at holdout days outside the pre-registered run: it needs ``OPTMM_SYNTHETIC_STORE=1`` (set by the test
+    fixtures only) and ``VOLSURFACE_DATA`` set to a root that is none of the real stores ($HOME/vol-surface-data,
+    $HOME/options-mm-data, $OPTMM_DATA, A's default <A repo>/data)."""
+    if os.environ.get(SMOKE_ENV) != "1":
+        return f"--smoke runs only on a synthetic store ({SMOKE_ENV}=1 is test-only)"
+    v = os.environ.get("VOLSURFACE_DATA")
+    if not v:
+        return "--smoke needs VOLSURFACE_DATA set to a synthetic store (unset reads A's real default store)"
+    if Path(v).expanduser().resolve() in _real_roots():
+        return f"--smoke refuses the real store {v}"
+    return None
+
+
+def _code_shas() -> dict:
+    """``code_sha256`` (the sim modules, B's configs, A) and ``script_sha256`` (this script, run_design, infer,
+    report, select): a resumed stage must run the code the finished ones ran."""
+    h = hashlib.sha256()
+    for f in SCRIPT_FILES:
+        h.update(f.name.encode() + b"\0" + f.read_bytes() + b"\0")
+    return {"code_sha256": config.code_sha256(), "script_sha256": h.hexdigest()}
 
 
 def _progress(d: Path) -> dict:
@@ -137,13 +182,17 @@ def _progress(d: Path) -> dict:
 
 def _record(d: Path, stage: str, files) -> None:
     p = _progress(d)
-    p[stage] = {"finished": str(pd.Timestamp.now(tz="UTC")), "outputs": {f: _sha256(d / f) for f in files}}
+    p[stage] = {"finished": str(pd.Timestamp.now(tz="UTC")), "outputs": {f: _sha256(d / f) for f in files},
+                **_code_shas()}
     _write_json(d / PROGRESS, p)
 
 
 def _changed(d: Path, done: dict) -> list[str]:
-    return [f"{s}: {f}" for s, v in done.items() for f, h in v["outputs"].items()
-            if not (d / f).is_file() or _sha256(d / f) != h]
+    """Finished outputs that changed, and finished stages run under other code than the current."""
+    bad = [f"{s}: {f}" for s, v in done.items() for f, h in v["outputs"].items()
+           if not (d / f).is_file() or _sha256(d / f) != h]
+    now = _code_shas() if done else {}
+    return bad + [f"{s}: {k}" for s, v in done.items() for k, h in now.items() if v.get(k) != h]
 
 
 # ---------------------------------------------------------------- series and endpoints
@@ -180,16 +229,17 @@ def _lower_crit(x, method: str, crit: float) -> float:
     return infer.hac_lower(x, crit=crit) if method == "hac" else infer.weekly_lower(x, crit=crit)
 
 
-def endpoints(daily: pd.DataFrame, fz: dict, liquidation: float) -> dict:
+def endpoints(daily: pd.DataFrame, fz: dict, liquidation: float, smoke: bool = False) -> dict:
     """Q1, its liquidation row, the secondaries, Q2 and Q3 from the frozen runs' daily rows (``key``, ``day`` and
     the attribution columns), with the pre-registered method, delta, MDEs and critical value of ``fz["inference"]``.
-    ``liquidation`` (USD, <= 0) is added to the chosen run's last day for the liquidation row."""
+    ``liquidation`` (USD, <= 0) is added to the chosen run's last day for the liquidation row. Only under ``smoke``
+    (a few days) is a non-finite Q1 input reported as "not computable"; on the real run ``decide_q1`` raises."""
     inf = fz["inference"]
     method, crit, mdes = inf["method"], inf["crit_size_corrected"], inf["mde"]
     ch = fz["chosen"]
     x = series(daily, ch)
     lower = infer.lower(x, method)
-    ok = all(math.isfinite(v) for v in (lower, mdes["q1_pnl"], inf["delta"]))
+    ok = not smoke or all(math.isfinite(v) for v in (lower, mdes["q1_pnl"], inf["delta"]))
     q1 = {"key": ch, "method": method, **_stats(x), "lower": lower, "lower_size_corrected": _lower_crit(x, method, crit),
           "crit_size_corrected": crit, "mde": mdes["q1_pnl"], "delta": inf["delta"],
           "verdict": infer.decide_q1(lower, mdes["q1_pnl"], inf["delta"]) if ok else "not computable"}
@@ -349,7 +399,7 @@ class Run:
 
     def endpoints(self):
         daily = pd.read_parquet(self.d / "frozen_daily.parquet")
-        e = endpoints(daily, self.fz, self.liquidation())
+        e = endpoints(daily, self.fz, self.liquidation(), self.smoke)
         _write_json(self.d / "endpoints.json", e)
         decomposition(daily, self.roles).to_csv(self.d / "decomposition.csv", index=False)
         log(f"endpoints: Q1 {e['q1']['verdict']} (mean {e['q1']['mean']:.2f}, lower {e['q1']['lower']:.2f} USD/day); "
@@ -422,7 +472,7 @@ def main(currency="BTC", stages=None, smoke=False, out=None, processes=None, cle
         print(f"the holdout runs BTC's frozen set; ETH is its sensitivity row (--currency {CUR})", file=sys.stderr)
         return 2
     root = Path(lock.REPO_ROOT) / "results" if out is None else Path(out)
-    why = refusal(cur, root)
+    why = (smoke_refusal() if smoke else None) or refusal(cur, root)
     if why:
         print(f"refused: {why}", file=sys.stderr)
         return 1

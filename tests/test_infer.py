@@ -216,3 +216,33 @@ def test_prereg_tables_calendar_from_split_start(planted_design):  # a late firs
     pw = pd.read_csv(d / "power.csv").set_index(["endpoint", "method"])
     assert pw.loc[("q1_pnl", "weekly"), "mde"] == approx(mde(np.r_[np.full(3, np.nan), ch], 365, "weekly"))
     assert pw.loc[("q1_pnl", "weekly"), "mde"] != approx(mde(ch, 365, "weekly"))
+
+
+@pytest.mark.parametrize("swap", [False, True])
+def test_prereg_tables_q2_is_ssvi_minus_mark(planted_design, swap):  # the pinned text and series match run_holdout
+    out, d, daily = planted_design
+    fz = {**KEYS, "currency": "BTC"}
+    if swap:  # mark chosen: the sign must not flip
+        fz["chosen"], fz["other_source"] = KEYS["other_source"], KEYS["chosen"]
+    (d / "frozen.json").write_text(json.dumps(fz))
+    assert _load_script("prereg_tables").main("BTC", out=out) == 0
+
+    def pnl(k):
+        return daily[daily["key"] == k].sort_values("day")["pnl"].to_numpy()
+
+    diff = pnl("BTC_ssvi_h2_k1_b1_L1_q0.5_ct_c0") - pnl("BTC_mark_h2_k1_b1_L1_q0.5_ct_c0")
+    pw = pd.read_csv(d / "power.csv").set_index(["endpoint", "method"])
+    assert pw.loc[("q2_diff", "hac"), "design_mean"] == approx(diff.mean())
+    inf = json.loads((d / "frozen.json").read_text())["inference"]
+    assert "ssvi - mark" in inf["q2"] and inf["q2_ssvi"].startswith("BTC_ssvi") and inf["q2_mark"].startswith("BTC_mark")
+
+
+def test_prereg_tables_pins_eth_sizing(planted_design):
+    out, d, _ = planted_design
+    pt = _load_script("prereg_tables")
+    assert pt.main("BTC", out=out) == 0 and json.loads((d / "frozen.json").read_text())["eth_sizing_sha256"] is None
+    eth = out / "design" / "ETH" / "sizing.csv"
+    eth.parent.mkdir(parents=True)
+    eth.write_text("name,value\nQ,10\n")
+    assert pt.main("BTC", out=out) == 0
+    assert json.loads((d / "frozen.json").read_text())["eth_sizing_sha256"] == pt._sha256(eth)

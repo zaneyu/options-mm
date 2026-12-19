@@ -11,7 +11,7 @@ import numpy as np
 import pandas as pd
 import pytest
 from pytest import approx
-from volsurface import store
+from volsurface import periods, store
 
 import synth
 from optmm import config, lock, runner, sim
@@ -45,15 +45,16 @@ def _sha(p: Path) -> str:
     return hashlib.sha256(p.read_bytes()).hexdigest()
 
 
-def write_design_outputs(root, frozen, prereg_sha=None, eth=False):
-    """``{root}/design/BTC/frozen.json`` and ``sizing.csv`` (ETH's sizing too if ``eth``), and
+def write_design_outputs(root, frozen, prereg_sha=None):
+    """``{root}/design/BTC/frozen.json`` and ``sizing.csv``, ``{root}/design/ETH/sizing.csv`` (pinned in frozen.json
+    as prereg_tables does), and
     ``{lock.REPO_ROOT}/PREREGISTRATION.md`` with the line ``frozen.json sha256: <hex>`` (the real sha unless
     ``prereg_sha`` is given)."""
     d = Path(root) / "design" / "BTC"
     run_design.write_sizing(d / "sizing.csv", {**SIZING, "Q": 1.0})
-    if eth:
-        run_design.write_sizing(Path(root) / "design" / "ETH" / "sizing.csv", {**SIZING, "Q": 10.0, "pos_lim": 100.0})
-    fz = {**frozen, "sizing_sha256": _sha(d / "sizing.csv"), "currency": "BTC"}
+    eth = Path(root) / "design" / "ETH" / "sizing.csv"
+    run_design.write_sizing(eth, {**SIZING, "Q": 10.0, "pos_lim": 100.0})
+    fz = {**frozen, "sizing_sha256": _sha(d / "sizing.csv"), "eth_sizing_sha256": _sha(eth), "currency": "BTC"}
     run_design._write_json(d / "frozen.json", fz)
     sha = _sha(d / "frozen.json") if prereg_sha is None else prereg_sha
     (Path(lock.REPO_ROOT) / "PREREGISTRATION.md").write_text(
@@ -108,6 +109,48 @@ def test_refuses_changed_sizing(b_unlocked, tmp_path):
     assert run_holdout.main("BTC", out=tmp_path) == 1 and not (tmp_path / "holdout").exists()
 
 
+@pytest.mark.parametrize("change", ["missing", "edited"])
+def test_refuses_eth_sizing_not_pinned(b_unlocked, tmp_path, change):
+    write_design_outputs(tmp_path, {**FROZEN, "inference": INFERENCE})
+    eth = tmp_path / "design" / "ETH" / "sizing.csv"
+    if change == "missing":
+        eth.unlink()
+    else:
+        run_design.write_sizing(eth, {**SIZING, "Q": 10.0, "pos_lim": 50.0})
+    assert run_holdout.refusal("BTC", tmp_path) and run_holdout.main("BTC", out=tmp_path) == 1
+    assert not (tmp_path / "holdout").exists()
+
+
+def _nothing_written(root):
+    return not (root / "holdout_smoke").exists() and not (root / "holdout").exists() and not (root / "cache").exists()
+
+
+def test_smoke_refused_on_real_store(b_unlocked, tmp_path, monkeypatch):
+    """--smoke writes nothing to the ledger, so on real data it would be a peek: it runs only with the test-only
+    OPTMM_SYNTHETIC_STORE=1 and a VOLSURFACE_DATA that is not a real store."""
+    out = tmp_path / "results"
+    write_design_outputs(out, {**FROZEN, "inference": INFERENCE})
+    syn = tmp_path / "synthetic"
+    syn.mkdir()
+    monkeypatch.delenv("OPTMM_DATA", raising=False)
+    monkeypatch.setenv("VOLSURFACE_DATA", str(syn))
+    monkeypatch.delenv(run_holdout.SMOKE_ENV, raising=False)
+    assert run_holdout.smoke_refusal() and run_holdout.main("BTC", smoke=True, out=out) == 1  # no test flag
+    monkeypatch.setenv(run_holdout.SMOKE_ENV, "1")
+    assert run_holdout.smoke_refusal() is None
+    monkeypatch.delenv("VOLSURFACE_DATA")  # unset: A's default store, real data
+    assert run_holdout.main("BTC", smoke=True, out=out) == 1
+    real = [str(Path.home() / "vol-surface-data"), "~/vol-surface-data", str(Path.home() / "options-mm-data"),
+            str(Path(periods.REPO_ROOT) / "data")]
+    for r in real:
+        monkeypatch.setenv("VOLSURFACE_DATA", r)
+        assert run_holdout.smoke_refusal() and run_holdout.main("BTC", smoke=True, out=out) == 1, r
+    monkeypatch.setenv("OPTMM_DATA", str(syn))  # the forward partition is real data too
+    monkeypatch.setenv("VOLSURFACE_DATA", str(syn))
+    assert run_holdout.main("BTC", smoke=True, out=out) == 1
+    assert _nothing_written(out)
+
+
 def test_refuses_without_inference(b_unlocked, tmp_path):  # prereg_tables has not run: no pre-registered rules
     write_design_outputs(tmp_path, FROZEN)
     assert run_holdout.main("BTC", out=tmp_path) == 1 and not (tmp_path / "holdout").exists()
@@ -135,6 +178,13 @@ def test_never_rerun(b_unlocked, tmp_path):
     progress = (h / run_holdout.PROGRESS).read_bytes()
     assert run_holdout.main("BTC", stages=["endpoints", "summary"], out=tmp_path, resume=True) == 0
     assert (h / "summary.json").read_bytes() == snap["summary.json"] and (h / run_holdout.PROGRESS).read_bytes() == progress
+    p = json.loads((h / run_holdout.PROGRESS).read_text())  # finished under other code: refuse to resume
+    for k in ("code_sha256", "script_sha256"):
+        q = json.loads(json.dumps(p))
+        q["endpoints"][k] = "0" * 64
+        (h / run_holdout.PROGRESS).write_text(json.dumps(q))
+        assert run_holdout.main("BTC", stages=["endpoints", "summary"], out=tmp_path, resume=True) == 1, k
+    (h / run_holdout.PROGRESS).write_bytes(progress)
     (h / "endpoints.json").write_text('{"x": 2}\n')  # a finished output changed: refuse even with --resume
     assert run_holdout.main("BTC", stages=["endpoints", "summary"], out=tmp_path, resume=True) == 1
     # an unfinished run (no summary) cannot rerun a finished stage without --resume either
@@ -181,6 +231,11 @@ def test_endpoints_from_daily():
     assert e["q3"]["verdict"] == "skew helps" and e["q3"]["kappa_alt"] == FROZEN["chosen"]
     liq = e["q1_liquidation"]
     assert liq["adj"] == -3.0 and liq["sum"] == approx(chosen.sum() - 3.0) and liq["mean"] == approx(chosen.mean() - 3 / 365)
+    # a non-finite Q1 input: "not computable" under smoke only; the real run raises
+    nan_inf = {**FROZEN, "inference": {**INFERENCE, "mde": {**INFERENCE["mde"], "q1_pnl": float("nan")}}}
+    assert run_holdout.endpoints(daily, nan_inf, 0.0, smoke=True)["q1"]["verdict"] == "not computable"
+    with pytest.raises(ValueError):
+        run_holdout.endpoints(daily, nan_inf, 0.0)
     # mark chosen: Q2 is still ssvi - mark
     fz2 = {**FROZEN, "chosen": FROZEN["other_source"], "other_source": FROZEN["chosen"], "inference": INFERENCE}
     assert run_holdout.endpoints(daily, fz2, 0.0)["q2"]["mean"] == approx((chosen - mark).mean())
@@ -219,7 +274,7 @@ def test_smoke_run(b_unlocked, store_root, monkeypatch, tmp_path):
 
     monkeypatch.setattr(store, "_read", _read)
     out = tmp_path / "results"
-    write_design_outputs(out, {**FROZEN, "inference": INFERENCE}, eth=True)
+    write_design_outputs(out, {**FROZEN, "inference": INFERENCE})
     design = {p: p.read_bytes() for p in (out / "design").rglob("*") if p.is_file()}
     assert run_holdout.main("BTC", smoke=True, out=out, processes=1) == 0
     assert reads and max(reads) <= lock.HOLDOUT_END  # nothing past the holdout's last instant
