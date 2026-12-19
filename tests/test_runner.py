@@ -248,7 +248,53 @@ def test_grid_and_prepare_in_spawn_processes(cache, tmp_path):
     assert len(list((cache / "fits").glob("*.pkl"))) == 49  # 11-28 23:00 .. 11-30 23:00
 
 
-def test_terminal_day_of_grid():
-    assert runner._terminal_of(DAYS) == ts("2025-11-30")
-    assert runner._terminal_of([ts("2025-11-20")]) is None
-    assert runner._terminal_of([ts("2026-12-01"), ts("2026-12-02")]) == ts("2026-12-02")
+def test_terminal_derived_per_day():
+    days = [ts("2025-11-29"), ts("2025-11-30"), ts("2025-12-01")]
+    assert [runner._is_terminal(d, days) for d in days] == [False, True, False]
+    assert runner._is_terminal(ts("2026-12-02"), [ts("2026-12-01"), ts("2026-12-02")])
+    assert not runner._is_terminal(ts("2026-12-01"), [ts("2026-12-01"), ts("2026-12-02")])
+
+
+def test_span_across_the_edge_closes_design_day_terminal(b_unlocked, cache, store_root, tmp_path, monkeypatch):
+    (cache / "day" / "2025-11-30.pkl").unlink()
+    ends, cur = [], []
+    real_in, spies = runner.day_inputs, {}
+
+    for n in ("load_trades", "load_candles", "load_funding", "load_delivery"):
+        spies[n] = getattr(runner.store, n)
+
+        def spy(*a, _n=n, **k):
+            ends.append((cur[-1] if cur else None, pd.Timestamp(a[2] if _n != "load_delivery" else a[2])))
+            return spies[_n](*a, **k)
+        monkeypatch.setattr(runner.store, n, spy)
+
+    def day_inputs_spy(currency, day, cache_, terminal):
+        cur.append(day)
+        try:
+            return real_in(currency, day, cache_, terminal)
+        finally:
+            cur.pop()
+
+    monkeypatch.setattr(runner, "day_inputs", day_inputs_spy)
+    run_config(CFG, QCFG, [D_EDGE, D_HOLD1], cache, tmp_path / "o", D_HOLD1)  # a caller's terminal_day is ignored
+    assert pickle.loads(runner._day_file(cache, D_EDGE).read_bytes())["terminal"] is True
+    late = [e for d, e in ends if d == D_EDGE and e >= D_HOLD1]
+    assert ends and not late
+
+
+def test_day_inputs_and_markouts_check_the_manifest(cache, store_root, tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "code_sha256", lambda: "changed")
+    with pytest.raises(RuntimeError):
+        day_inputs("BTC", DAYS[0], cache, False)
+    with pytest.raises(RuntimeError):
+        run_markouts(synth.fills_df(), "BTC", cache, "design", False)
+
+
+def test_manifest_missing_beside_a_populated_cache_refuses(cache, store_root):
+    (cache / "manifest.json").unlink()
+    with pytest.raises(RuntimeError, match="no manifest.json"):
+        check_manifest(cache)
+    with pytest.raises(RuntimeError):
+        day_inputs("BTC", DAYS[0], cache, False)
+    check_manifest(cache, clear=True)
+    assert (cache / "manifest.json").exists() and not (cache / "fits").exists()

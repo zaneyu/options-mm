@@ -55,6 +55,20 @@ def _check_day(day: pd.Timestamp, terminal: bool) -> None:
     lock.check(lo, max(hi, day + (23 * HOUR if terminal else DAY)))
 
 
+def _is_terminal(day: pd.Timestamp, days: list) -> bool:
+    """True if ``day`` is the last day of its split (it closes at 23:59:59 with the 23:00 fit and reads nothing
+    later). Derived here, never taken from the caller; the forward split ends at the last of ``days``."""
+    return day == lock.split_end(lock.split_of(day), last=days[-1]).normalize()
+
+
+def _check_days(days: list) -> None:
+    for d in days:
+        _check_day(d, _is_terminal(d, days))
+
+
+_CACHE_DIRS = ("fits", "proxy", "leaveout", "day", "runs")
+
+
 def _atomic_write(f: Path, data: bytes) -> None:
     f.parent.mkdir(parents=True, exist_ok=True)
     tmp = f.with_name(f"{f.name}.{mp.current_process().pid}.tmp")
@@ -88,6 +102,10 @@ def check_manifest(cache, clear: bool = False, sizing: Path | None = None, curre
         want["currency"] = currency.upper()
     if sizing is not None and Path(sizing).exists():
         want["sizing_sha256"] = _sha256(sizing)
+    if not f.exists():
+        found = [d for d in _CACHE_DIRS if (cache / d).exists()]
+        if found:  # pickles of unknown code: never adopt them under the current hash
+            raise RuntimeError(f"{cache} holds {found} but no {MANIFEST}: rerun with --clear-cache")
     have = json.loads(f.read_text()) if f.exists() else {}
     bad = [k for k, v in want.items() if k in have and have[k] != v]
     if bad:
@@ -165,6 +183,7 @@ def day_inputs(currency: str, day, cache, terminal: bool) -> sim.DayInputs:
     cached hourly fits."""
     day, cache = _day(day), Path(cache)
     _check_day(day, terminal)
+    check_manifest(cache, currency=currency)
     d = _load_day_pickle(currency, day, cache, terminal)
     dm = market.load_day(currency, day, cache, terminal)
     return sim.DayInputs(d["orders"], dm, d["mb"], d["print_t"], d["prior_last"], d["delivery"], d["funding"])
@@ -182,10 +201,10 @@ def prepare(currency: str, days, cache, processes: int, split: str) -> None:
     last day's next 00:00 if the days stop before the split end). ``prior_last`` is seeded from the 7 days before the
     first day, across a split edge, then carried in date order."""
     days, cache = _days(days), Path(cache)
+    _check_days(days)
     check_manifest(cache, currency=currency)
     end = lock.split_end(split, last=days[-1])
-    terminal_day = end.normalize()
-    last_H = end.floor("h") if days[-1] == terminal_day else days[-1] + DAY
+    last_H = end.floor("h") if _is_terminal(days[-1], days) else days[-1] + DAY
     todo = [H for H in pd.date_range(days[0] - HOUR, last_H, freq="h")
             if not (cache / "fits" / f"{H:%Y%m%dT%H}.pkl").exists()]
     if todo:
@@ -199,8 +218,7 @@ def prepare(currency: str, days, cache, processes: int, split: str) -> None:
                 list(ex.map(_fit_worker, args, chunksize=max(1, len(args) // (4 * processes))))
     prior = None
     for day in days:
-        terminal = day == terminal_day
-        _check_day(day, terminal)
+        terminal = _is_terminal(day, days)
         d = _load_day_pickle(currency, day, cache, terminal, prior)
         prior = _next_prior(d["prior_last"], d["print_t"], day)
 
@@ -253,13 +271,13 @@ def sizing_sha(qcfg: quote.QuoteCfg) -> str:
     return hashlib.sha256(s.encode()).hexdigest()
 
 
-def _tag(days: list, i: int, terminal_day, probes_key: str) -> tuple:
+def _tag(days: list, i: int, terminal: bool, probes_key: str) -> tuple:
     """What a checkpoint is valid for: the day, its segment (the split's first day in the run: a split starts flat),
     whether it is terminal and the probe times."""
     j = i
     while j > 0 and lock.split_of(days[j - 1]) == lock.split_of(days[i]):
         j -= 1
-    return (str(days[i].date()), str(days[j].date()), days[i] == terminal_day, probes_key)
+    return (str(days[i].date()), str(days[j].date()), terminal, probes_key)
 
 
 def _write_parquet(df: pd.DataFrame, f: Path) -> None:
@@ -277,20 +295,20 @@ def run_config(cfg: sim.SimCfg, qcfg: quote.QuoteCfg, days, cache, out, terminal
     """Run one configuration over ``days`` (consecutive) and return its daily rows.
 
     Checkpoints go to ``{cache}/runs/{sizing8}/{cfg.key}/{day}.pkl``; days with a valid checkpoint are not rerun. A
-    split's first day starts flat. ``terminal_day`` (a day or None) closes at 23:59:59 with the 23:00 fit. ``probes``
+    split's first day starts flat. A split's last day is terminal (23:59:59, the 23:00 fit, nothing later read); that is
+    derived per day (``_is_terminal``) and ``terminal_day`` is accepted for compatibility but ignored. ``probes``
     (ms) are recorded on every day they fall in. Writes ``{out}/runs/{cfg.key}/`` ``daily``, ``fills``, ``hedges``
     (and ``probes``) parquet files and ``counts.json`` (sums over days and their shares)."""
     days, cache, out = _days(days), Path(cache), Path(out)
+    _check_days(days)
     check_manifest(cache, currency=cfg.currency)
-    term = None if terminal_day is None else _day(terminal_day)
     probe_ms = None if probes is None else sorted(int(p) for p in probes)
     pkey = hashlib.sha256(json.dumps(probe_ms).encode()).hexdigest()[:12] if probe_ms is not None else ""
     ck_dir = cache / "runs" / sizing_sha(qcfg)[:8] / cfg.key
     state, results = None, []
     for i, day in enumerate(days):
-        terminal = day == term
-        _check_day(day, terminal)
-        tag = _tag(days, i, term, pkey)
+        terminal = _is_terminal(day, days)
+        tag = _tag(days, i, terminal, pkey)
         f = ck_dir / f"{day.date()}.pkl"
         ck = pickle.loads(f.read_bytes()) if f.exists() else None
         if ck is not None and ck["tag"] == tag:
@@ -322,15 +340,9 @@ def run_config(cfg: sim.SimCfg, qcfg: quote.QuoteCfg, days, cache, out, terminal
     return daily
 
 
-def _terminal_of(days: list) -> pd.Timestamp | None:
-    """The split's last day if ``days`` reach it (it closes at 23:59:59), else None."""
-    end = lock.split_end(lock.split_of(days[-1]), last=days[-1]).normalize()
-    return end if days[-1] == end else None
-
-
 def _grid_worker(a):
-    cfg, qcfg, days, cache, out, term = a
-    return run_config(cfg, qcfg, days, cache, out, term)
+    cfg, qcfg, days, cache, out = a
+    return run_config(cfg, qcfg, days, cache, out, None)
 
 
 def run_grid(cfgs, qcfg_of, days, cache, out, processes: int) -> pd.DataFrame:
@@ -340,8 +352,7 @@ def run_grid(cfgs, qcfg_of, days, cache, out, processes: int) -> pd.DataFrame:
     cfgs = list(cfgs)
     for c in cfgs:
         check_manifest(cache, currency=c.currency)
-    term = _terminal_of(days)
-    jobs = [(c, qcfg_of(c), days, cache, out, term) for c in cfgs]
+    jobs = [(c, qcfg_of(c), days, cache, out) for c in cfgs]
     if processes <= 1 or len(jobs) <= 1:
         res = [_grid_worker(j) for j in jobs]
     else:
@@ -355,6 +366,7 @@ def run_grid(cfgs, qcfg_of, days, cache, out, processes: int) -> pd.DataFrame:
 def run_markouts(fills: pd.DataFrame, currency: str, cache, split: str, leaveout: bool) -> pd.DataFrame:
     """``markouts.compute`` of ``fills`` sorted by time, one day at a time (the forward split in one piece: its end is
     its last fill's day). ``attrs["truncated"]`` is the sum of the days' counts, since a concat drops attrs."""
+    check_manifest(cache, currency=currency)
     fills = fills.sort_values(["t_ms", "oid"], kind="stable")
     if fills.empty:
         return markouts.compute(fills, currency, cache, split, leaveout)
