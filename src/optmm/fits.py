@@ -149,14 +149,20 @@ def _day_proxy(currency: str, day: pd.Timestamp, excl: frozenset, cache: Path | 
     f = cache / "proxy" / f"{day.date()}.pkl" if cache is not None and not excl else None
     if f is not None and f.exists():
         return pickle.loads(f.read_bytes())
+    par = store.load_trades(currency, day - HOUR, day)
+    pr = None
+    if excl and cache is not None:
+        pr = store.load_trades(currency, day - DAY, day - MS)
+        if not any(t["trade_id"].astype(str).isin(excl).any() for t in (par, pr) if not t.empty):
+            return _day_proxy(currency, day, frozenset(), cache)  # nothing left out lies in the proxy's inputs
     try:
-        inp = _curve_inputs(day, currency, _drop(store.load_trades(currency, day - HOUR, day), excl))
+        inp = _curve_inputs(day, currency, _drop(par, excl))
         c = forward.forward_curve(day, *inp, min_node_T=snapshot.MIN_NODE_T)
     except ValueError:
         c = None
     p = None
     if c is not None:
-        tr = _drop(store.load_trades(currency, day - DAY, day - MS), excl)
+        tr = _drop(store.load_trades(currency, day - DAY, day - MS) if pr is None else pr, excl)
         if len(tr):
             t = costs.spread_proxy(forward._parsed(tr), c)
             p = None if t.empty else t
@@ -192,10 +198,13 @@ def _build(currency: str, H, exclude_ids, cache: Path | None) -> HourFit:
     return HourFit(H, snap.fits.get("ssvi"), dict(snap.T), inp, basis)
 
 
-def build_hour(currency: str, H, exclude_ids=frozenset()) -> HourFit:
+def build_hour(currency: str, H, exclude_ids=frozenset(), cache=None) -> HourFit:
     """A's hourly fit at H, with the prints whose API ``trade_id`` is in ``exclude_ids`` removed from the window, the
-    parity (at H and at D = H 00:00) and the day proxy. B's lock is checked on [H - 1 day, H] first."""
-    return _build(currency, H, exclude_ids, None)
+    parity (at H and at D = H 00:00) and the day proxy. B's lock is checked on [H - 1 day, H] first.
+
+    With ``cache`` the unexcluded day proxy is read from / written to ``{cache}/proxy/`` and reused whenever no
+    excluded id lies in the proxy's inputs (the usual case: an order of the day D itself)."""
+    return _build(currency, H, exclude_ids, None if cache is None else Path(cache))
 
 
 def hour_fit(currency: str, H, cache) -> HourFit:
