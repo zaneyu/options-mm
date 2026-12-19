@@ -209,3 +209,12 @@ def test_execute_sizes_at_execution_and_clears_due():
     h.check(ms("10:03:10"), 1.5)
     ex = h.execute(delta=1.5, S=100_000.0, P=float("nan"), date=D)
     assert ex.P == 100_000.0 and ex.perp_missing
+
+
+def test_refmarker_need_matches_full_mark():  # a partial mark equals the full one where asked, NaN elsewhere
+    dm = _flat_dm()
+    b = Book(names=[INST, opt_name("BTC", ts("2025-03-07 08:00"), 99_000.0, "P")],
+             expiry=[E, to_ms("2025-03-07 08:00")], strike=[K, 99_000.0], kind=["C", "P"])
+    full = RefMarker(dm).mark(b, T0 + 10 * MIN_MS)
+    part = RefMarker(dm).mark(b, T0 + 10 * MIN_MS, need=np.array([True, False]))
+    assert part.F[0] == full.F[0] and part.sigma[0] == full.sigma[0] and np.isnan(part.F[1])

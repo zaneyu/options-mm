@@ -14,6 +14,8 @@ Public API (later tasks build on it; keep these signatures stable):
 - ``fills_df(**cols)``: a fills frame with defaults for the columns not given.
 - ``random_books(n, seed, dts)``, ``ledger_value_args(book, mk)``: random option books for Tasks 6-7 (use
   ``optmm.book``).
+- ``planted_day(**variant) -> PlantedDay`` (``.day``, ``.inp``, ``.dm``, ``.seed_book()``): the event loop's planted
+  day (Task 9).
 """
 
 from dataclasses import replace
@@ -408,3 +410,209 @@ def ledger_value_args(book, mk):
         iv_by[(ins.expiry, ins.strike, ins.kind)] = float(mk.sigma[i])
     t = pd.Timestamp(int(mk.t_ms), unit="ms", tz="UTC")
     return mk.S, (lambda e, S: F_by[e]), (lambda ins: iv_by[(ins.expiry, ins.strike, ins.kind)]), t
+
+
+# ---------------------------------------------------------------- the planted simulation day (Task 9)
+
+PD_DAY = ts("2025-03-07")  # a Friday: the weekly 08:00 expiry pays the delivery fee
+PD_E0 = ts("2025-03-07 08:00")  # expires on the day (seeded long ITM call)
+PD_E1 = ts("2025-03-28 08:00")  # bucket 1 (seeded short put)
+PD_E2 = ts("2025-04-25 08:00")  # bucket 2: every order
+PD_PERP_PREM = 8e-4  # perp closes at S (1 + prem), so a hedge has P != S
+PD_FUNDING_1H = 1.25e-5
+
+
+def pd_spot(t_ms):
+    """Planted spot: 100,000 (1 + 2% sin(2 pi (t - day) / 1 d)), elementwise."""
+    t = np.asarray(t_ms, dtype=float)
+    return SPOT0["BTC"] * (1 + 0.02 * np.sin(2 * np.pi * (t - to_ms(PD_DAY)) / DAY_MS))
+
+
+def _pd_F(t_ms, e):
+    """The planted forward of expiry ``e`` at t: S(t) exp(BASIS T)."""
+    T = (to_ms(e) - np.asarray(t_ms, dtype=float)) / YEAR_MS
+    return pd_spot(t_ms) * np.exp(BASIS * T)
+
+
+def _pd_mark(name: str, t: int) -> float:
+    """PLANTED's coin price of ``name`` at t, at the planted forward."""
+    ins = instruments.parse(name)
+    T = (to_ms(ins.expiry) - t) / YEAR_MS
+    F = float(_pd_F(t, ins.expiry))
+    return float(black76.price_coin(F, ins.strike, T, planted_iv(F, ins.strike, T), ins.kind))
+
+
+def _pd_fit(H: pd.Timestamp, wild: bool = False) -> HourFit:
+    """The hour's fit: PLANTED, E1 and E2 fitted, dated futures at the planted forwards, perp at S(H) (1 + prem).
+    ``wild``: theta x 4 and every forward x 1.3 (what only a look-ahead could see)."""
+    Hm = to_ms(H)
+    params = PLANTED if not wild else SSVIParams({k: 4 * v for k, v in PLANTED.theta.items()}, PLANTED.rho,
+                                                 PLANTED.eta, PLANTED.gamma)
+    x = 1.3 if wild else 1.0
+    fut = {e: x * float(_pd_F(Hm, e)) for e in (PD_E1, PD_E2) if e > H}
+    T = {e: (e - H).total_seconds() / (YEAR_MS / 1000) for e in (PD_E1, PD_E2) if e > H}
+    return HourFit(at=H, params=params, T=T, curve_inputs=(fut, float(pd_spot(Hm)) * (1 + PD_PERP_PREM), {}),
+                   basis_index=float(pd_spot(Hm)))
+
+
+class PlantedDay:
+    """``day``, ``inp`` (``sim.DayInputs``) and the seeded positions ``seed`` [(name, qty)]; ``dm`` is ``inp.dm``."""
+
+    def __init__(self, day, inp, seed):
+        self.day, self.inp, self.seed = day, inp, seed
+
+    @property
+    def dm(self):
+        return self.inp.dm
+
+    def seed_book(self):
+        """A ``Book`` holding ``seed`` (bought or sold a day earlier at the planted price, paid in coin)."""
+        from optmm.book import Book
+
+        names = [n for n, _ in self.seed]
+        ins = [instruments.parse(n) for n in names]
+        book = Book(names, np.array([to_ms(i.expiry) for i in ins], dtype=np.int64),
+                    np.array([i.strike for i in ins], dtype=float), np.array([i.kind for i in ins], dtype="U1"))
+        t = to_ms(PD_DAY) - DAY_MS
+        for k, (n, q) in enumerate(self.seed):
+            book.add_option(k, q, -q * _pd_mark(n, t), t)
+        return book
+
+
+def planted_day(outside=False, own_perturbed=False, drop_fit_hour=None, order_at=None, no_delivery=False,
+                no_perp=False, gap_min=0, poison_after_end=False, orders="default", wild_edge=False, seed=None):
+    """A hand-built BTC day (2025-03-07) for the event loop, priced off PLANTED at ``pd_spot``.
+
+    Market: index prints every 10 s (plus each print's own index), perp candles at S (1 + 8 bp), USDC at
+    S x 0.9998, an hourly ``_pd_fit`` from 23:00 the day before to 00:00 the day after; delivery at S(08:00);
+    hourly funding. Background prints: every hour at :00:30 a 0.1 taker buy at the planted price on every E1/E2
+    instrument (inside any phantom spread, so they never fill; they feed marks and listing). Every instrument
+    printed the day before (``prior_last``).
+
+    Orders (E2, bucket 2), unless ``orders`` says otherwise:
+      00:30:00.250 buy  C100k 0.6 through our ask (maker); 03:15:10.400 sell P95k 0.4 through our bid (maker);
+      05:00:00.700 buy  C105k 0.3 below our bid (crossed); 10:20:00.000 buy C102k 0.5 (maker);
+      14:00:00.300 sell C100k 1.0 (maker); 20:45:30.000 buy P98k 0.2 at the planted price (no fill).
+    ``orders="fill_then_two"``: 13:10:00.000 buy C100k 1.0, 13:10:00.500 buy C104k 0.3, 13:10:01.500 buy C101k 1.0,
+    all through our ask. ``orders="edge"``: one buy C100k 0.5 at 01:00:00.500.
+
+    Variants: ``outside`` (every order at the planted price, no seed); ``own_perturbed`` (the first order's index x
+    1.5 and mark x 2); ``drop_fit_hour`` (that hour's fit has no params and no curve, as A's no-curve hour);
+    ``order_at`` ("HH:MM:SS.fff": an extra buy C102k 0.2 through our ask); ``no_delivery``; ``no_perp`` (no perp
+    candles); ``gap_min`` (no index print, perp or USDC candle closing in [12:00, 12:00 + gap)); ``poison_after_end``
+    (10x index prints and candles closing after 23:59:59, a wild 00:00 fit, a big order at 23:59:59.500);
+    ``wild_edge`` (a wild 01:00 fit and 10x index prints in (00:59:59.5, 01:00:00.5]).
+    ``seed`` (default: not ``outside``): long 5 C95k expiring 08:00, short 3 P100k on E1.
+    """
+    from optmm import fair, flow, market
+    from optmm.sim import DayInputs
+
+    D0 = to_ms(PD_DAY)
+    seed = (not outside) if seed is None else seed
+    n2 = {K: opt_name("BTC", PD_E2, K, "C") for K in (100_000, 101_000, 102_000, 104_000, 105_000)}
+    p2 = {K: opt_name("BTC", PD_E2, K, "P") for K in (95_000, 98_000)}
+    n1 = opt_name("BTC", PD_E1, 100_000, "P")
+    n0 = opt_name("BTC", PD_E0, 95_000, "C")
+    rows = []  # (name, direction, t, amount, price, mark)
+
+    def order(name, side, hms, amount, how):
+        t = to_ms(f"{PD_DAY.date()} {hms}")
+        m = _pd_mark(name, t)
+        if outside or how == "fair":
+            p = m
+        elif how == "through":  # past our quote on the taker's side: a buy well above, a sell well below
+            p = m * 1.3 + 0.001 if side == "buy" else max(m * 0.7 - 0.001, 1e-4)
+        else:  # "crossed": a buy printed well below our bid
+            p = max(m * 0.7 - 0.001, 1e-4)
+        rows.append((name, side, t, amount, round(p, 4), m))
+
+    if orders == "default":
+        order(n2[100_000], "buy", "00:30:00.250", 0.6, "through")
+        order(p2[95_000], "sell", "03:15:10.400", 0.4, "through")
+        order(n2[105_000], "buy", "05:00:00.700", 0.3, "crossed")
+        order(n2[102_000], "buy", "10:20:00.000", 0.5, "through")
+        order(n2[100_000], "sell", "14:00:00.300", 1.0, "through")
+        order(p2[98_000], "buy", "20:45:30.000", 0.2, "fair")
+    elif orders == "fill_then_two":
+        order(n2[100_000], "buy", "13:10:00.000", 1.0, "through")
+        order(n2[104_000], "buy", "13:10:00.500", 0.3, "through")
+        order(n2[101_000], "buy", "13:10:01.500", 1.0, "through")
+    elif orders == "edge":
+        order(n2[100_000], "buy", "01:00:00.500", 0.5, "through")
+    else:
+        raise ValueError(orders)
+    if order_at is not None:
+        order(n2[102_000], "buy", order_at, 0.2, "through")
+    if poison_after_end:
+        order(n2[100_000], "buy", "23:59:59.500", 5.0, "through")
+    first_t = min(r[2] for r in rows)  # the day's first taker order (before the background prints are added)
+    bg_names = [*n2.values(), *p2.values(), n1]
+    for h in range(24):
+        t = D0 + h * HOUR_MS + 30_000
+        for nm in bg_names:
+            m = _pd_mark(nm, t)
+            rows.append((nm, "buy", t, 0.1, round(m, 4), m))
+    rows.sort(key=lambda r: r[2])
+    df = pd.DataFrame(rows, columns=["instrument_name", "direction", "timestamp", "amount", "price", "mark_price"])
+    df["index_price"] = pd_spot(df["timestamp"].to_numpy())
+    df["trade_id"] = [str(400_000_000 + k) for k in range(len(df))]
+    df["block_trade_id"] = None
+    df["combo_id"] = None
+    if own_perturbed:
+        k = int(np.flatnonzero(df["timestamp"].to_numpy() == first_t)[0])
+        df.loc[k, "index_price"] *= 1.5
+        df.loc[k, "mark_price"] *= 2.0
+
+    lo, hi = D0 - 2 * HOUR_MS, D0 + DAY_MS
+    gap = (D0 + 12 * HOUR_MS, D0 + 12 * HOUR_MS + gap_min * MIN_MS)
+    grid = np.arange(lo, hi, 10_000, dtype=np.int64)
+    idx_t = np.concatenate([grid, df["timestamp"].to_numpy(np.int64)])
+    idx_px = np.concatenate([pd_spot(grid), df["index_price"].to_numpy(float)])
+    starts = np.arange(lo, hi, MIN_MS, dtype=np.int64)
+    perp = pd.Series(pd_spot(starts + MIN_MS) * (1 + PD_PERP_PREM), index=starts)
+    usdc = pd.Series(pd_spot(starts + MIN_MS) * 0.9998, index=starts)
+    if gap_min:
+        keep = (idx_t < gap[0]) | (idx_t >= gap[1])
+        idx_t, idx_px = idx_t[keep], idx_px[keep]
+        ends = starts + MIN_MS
+        ck = (ends < gap[0]) | (ends >= gap[1])
+        perp, usdc = perp[ck], usdc[ck]
+    if no_perp:
+        perp = pd.Series(dtype=float)
+    end = D0 + DAY_MS - 1000
+    if wild_edge:
+        t1 = D0 + HOUR_MS + 500
+        w = np.linspace(t1 - 1000 + 1, t1, 5).astype(np.int64)
+        idx_t = np.concatenate([idx_t, w])
+        idx_px = np.concatenate([idx_px, np.full(len(w), 10 * SPOT0["BTC"])])
+    if poison_after_end:
+        w = np.array([end + 1, end + 500, end + 999], dtype=np.int64)
+        idx_t = np.concatenate([idx_t, w])
+        idx_px = np.concatenate([idx_px, np.full(len(w), 10 * SPOT0["BTC"])])
+        late = perp.index.to_numpy() + MIN_MS > end
+        perp = perp.where(~late, 10 * perp)
+        usdc = usdc.where(~late, 10 * usdc)
+    o = np.argsort(idx_t, kind="stable")
+    idx_t, idx_px = idx_t[o], idx_px[o]
+    fits = {PD_DAY + pd.Timedelta(hours=h): _pd_fit(PD_DAY + pd.Timedelta(hours=h)) for h in range(-1, 25)}
+    if drop_fit_hour is not None:
+        H = PD_DAY + pd.Timedelta(hours=drop_fit_hour)
+        fits[H] = HourFit(H, None, {}, None, fits[H].basis_index)
+    if wild_edge:
+        H = PD_DAY + pd.Timedelta(hours=1)
+        fits[H] = _pd_fit(H, wild=True)
+    if poison_after_end:
+        H = PD_DAY + pd.Timedelta(hours=24)
+        fits[H] = _pd_fit(H, wild=True)
+    dm = market.DayMarket("BTC", PD_DAY, idx_t, idx_px, perp, usdc, fits)
+    orders_ = flow.build_orders(df, include_combos=True)
+    mb = fair.mark_book(df, dm, names=orders_.names)
+    print_t = flow.print_times(df)
+    prior = {n: D0 - 3 * HOUR_MS for n in orders_.names}
+    delivery = pd.DataFrame({"date": pd.Series([], dtype=str), "delivery_price": pd.Series([], dtype=float)}) \
+        if no_delivery else pd.DataFrame({"date": [str(PD_DAY.date())],
+                                          "delivery_price": [float(pd_spot(to_ms(PD_E0)))]})
+    hrs = D0 + HOUR_MS * np.arange(24, dtype=np.int64)
+    funding = pd.DataFrame({"timestamp": hrs, "interest_1h": PD_FUNDING_1H})
+    inp = DayInputs(orders_, dm, mb, print_t, prior, delivery, funding)
+    return PlantedDay(PD_DAY, inp, [(n0, 5.0), (n1, -3.0)] if seed else [])

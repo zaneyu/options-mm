@@ -30,6 +30,7 @@ __all__ = ["value", "step_vec", "DAILY_COLS", "Accountant"]
 
 _SUMS = ("edge_ref", *TERMS, "settlement", "basis", "fee_option", "fee_hedge", "slip_hedge", "fee_delivery")
 _COUNTS = ("n_fills", "n_maker", "n_crossed", "n_hedges")
+SIG_FLOOR = 1e-6  # liquidation vol floor: Black-76 at a negative sigma is not a price
 DAILY_COLS = ("day", "pnl", *_SUMS, "funding", *_COUNTS, "vega_b0", "vega_b1", "vega_b2", "gamma_usd")
 
 
@@ -194,11 +195,13 @@ class Accountant:
 
     def liquidation_adj(self, mk: Mark, h: float) -> float:
         """USD change from valuing longs at sigma - h and shorts at sigma + h (h in vol points) at ``mk``: the cost
-        of liquidating the live book across a half-spread of h. Read-only (no step); <= 0."""
+        of liquidating the live book across a half-spread of h. Read-only: it does not step, so call it at the mark the
+        accountant last stepped to. A long whose sigma - h is <= 0 is valued at a vanishing vol (``SIG_FLOOR``, the
+        forward intrinsic), never at a negative sigma; <= 0."""
         b = self.book
         m = (b.qty != 0) & (mk.T > 0)
         if not m.any():
             return 0.0
         q, F, K, T, s, kind = b.qty[m], mk.F[m], b.strike[m], mk.T[m], mk.sigma[m], b.kind[m]
-        dv = _unit_usd(F, K, T, s - np.sign(q) * h * VP, kind) - _unit_usd(F, K, T, s, kind)
+        dv = _unit_usd(F, K, T, np.maximum(s - np.sign(q) * h * VP, SIG_FLOOR), kind) - _unit_usd(F, K, T, s, kind)
         return float(np.sum(q * dv * mk.S / F))

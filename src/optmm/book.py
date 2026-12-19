@@ -205,18 +205,23 @@ class RefMarker:
     """Builds the ssvi reference ``Mark`` of a book (hedge delta, valuation, attribution; both fair sources).
 
     Sigma is the hour's SSVI fit, sticky strike (``fits.ssvi_iv``); a missing fit holds the last one with params.
-    F is ``market.forwards``; where the underlying is stale F holds the last finite F/S per expiry times S. Counters:
-    ``stale_F`` marks with a held ratio, ``stale_fit`` marks on a held fit, ``no_fit`` marks with no fit at all,
-    ``no_spot`` marks with no S (S held).
+    F is ``market.forwards``; where it is NaN F holds the last finite F/S per expiry times S. Counters, by cause:
+    ``stale_F`` marks with a held ratio because the underlying is stale (the hour's curve gives F_H), ``no_curve``
+    marks with a held ratio because the hour has no curve (no fit inputs), ``stale_fit`` marks on a held fit,
+    ``no_fit`` marks with no fit at all, ``no_spot`` marks with no S (S held).
+
+    ``mark(..., need=mask)`` computes F and sigma only for the instruments in ``mask`` (NaN elsewhere): the event
+    loop passes the held instruments (plus the one being filled), which is all ``value``, ``step_vec``, ``risk``
+    and ``delta_coin`` read.
     """
 
     def __init__(self, dm: market.DayMarket):
         self.dm = dm
         self.ratio: dict[int, float] = {}
         self.S = math.nan
-        self.stale_F = self.stale_fit = self.no_fit = self.no_spot = 0
+        self.stale_F = self.no_curve = self.stale_fit = self.no_fit = self.no_spot = 0
 
-    def mark(self, book: Book, t_ms) -> Mark:
+    def mark(self, book: Book, t_ms, need=None) -> Mark:
         t = int(t_ms)
         dm = self.dm
         S = market.spot_at(dm, t)
@@ -233,14 +238,17 @@ class RefMarker:
         sigma = np.full(n, np.nan)
         F = np.full(n, np.nan)
         live = book.expiry > t
-        held = False
-        for e in np.unique(book.expiry):
-            m = book.expiry == e
+        sel = np.ones(n, bool) if need is None else np.asarray(need, dtype=bool)
+        ue = np.unique(book.expiry[sel])
+        f_all = market.forwards(dm, np.full(len(ue), t, dtype=np.int64), ue)[0] if len(ue) else np.zeros(0)
+        fit_H = dm.fits.get(market.floor_hour(t))
+        held_und = held_curve = False
+        for e, f in zip(ue, f_all, strict=True):
+            m = (book.expiry == e) & sel
             e = int(e)
+            f = float(f)
             if fit is not None:
                 sigma[m] = fits.ssvi_iv(fit, e, book.strike[m])
-            f, _ = market.forwards(dm, [t], e)
-            f = float(f[0])
             if math.isfinite(f) and S > 0:
                 self.ratio[e] = f / S
             elif e not in self.ratio and fit is not None:
@@ -249,8 +257,13 @@ class RefMarker:
                     self.ratio[e] = f0 / fit.basis_index
             if not math.isfinite(f):
                 f = self.ratio.get(e, math.nan) * S
-                held |= bool((m & live).any())
+                if (m & live).any():  # by cause: the underlying is stale only if the hour's curve gives F_H
+                    if fit_H is not None and math.isfinite(fits.curve(fit_H)(e)[0]):
+                        held_und = True
+                    else:
+                        held_curve = True
             F[m] = f
-        self.stale_F += held
+        self.stale_F += held_und
+        self.no_curve += held_curve
         sigma[~live] = 0.0
         return book.make_mark(t, S, F, sigma)

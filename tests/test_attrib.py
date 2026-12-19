@@ -153,6 +153,16 @@ def test_liquidation_adj_negative():  # selling longs at sigma - h and buying sh
     assert acc.liquidation_adj(mk, 2.0) < 0 and acc.liquidation_adj(mk, 0.0) == approx(0.0)
 
 
+def test_liquidation_adj_h_above_sigma():  # sigma - h <= 0: a long OTM call liquidates at a vanishing vol, i.e. 0
+    E = to_ms("2025-04-25 08:00")
+    book = Book([opt_name("BTC", ts("2025-04-25 08:00"), 120_000, "C")], [E], [120_000.0], ["C"])
+    book.add_option(0, 1.0, 0.0, T_START)
+    F = 100_000.0 * math.exp(BASIS * (E - T1) / YEAR_MS)
+    mk = book.make_mark(T1, 100_000.0, [F], [0.5])
+    adj = Accountant(book, mk).liquidation_adj(mk, 60.0)  # 0.5 - 0.6 < 0
+    assert adj == approx(-value(book, mk), rel=1e-9)
+
+
 def test_missing_delivery_settles_at_spot():  # no delivery price: coin payoff at D = S, counted
     acc, _ = planted_accountant()
     book = acc.book
