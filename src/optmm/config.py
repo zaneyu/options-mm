@@ -67,15 +67,19 @@ def cache_dir(root=None, split: str = "design", currency: str = "BTC") -> Path:
 
 
 def code_sha256() -> str:
-    """Hash of the simulation modules, B's configs, A's ``src/volsurface`` and A's fees and contracts configs."""
+    """Hash of the simulation modules, B's configs, A's ``src/volsurface`` and A's fees and contracts configs.
+
+    Every file must exist (FileNotFoundError otherwise)."""
     a_root = Path(volsurface.__file__).resolve().parents[2]
     b_src = Path(__file__).resolve().parent
     files = [b_src / f"{m}.py" for m in SIM_MODULES]
     files += sorted(CONFIGS.glob("*.yaml"))
     files += sorted((a_root / "src" / "volsurface").rglob("*.py"))
     files += [a_root / "configs" / "fees.yaml", a_root / "configs" / "contracts.yaml"]
+    missing = [str(f) for f in files if not f.is_file()]
+    if missing:  # a skipped file would let a code change go unseen by the manifest
+        raise FileNotFoundError(f"code_sha256: missing {missing}")
     h = hashlib.sha256()
     for f in files:
-        if f.exists():
-            h.update(f.name.encode() + b"\0" + f.read_bytes() + b"\0")
+        h.update(f.name.encode() + b"\0" + f.read_bytes() + b"\0")
     return h.hexdigest()

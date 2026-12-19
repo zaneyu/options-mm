@@ -39,3 +39,31 @@ def test_code_sha256_stable_and_sensitive(monkeypatch, tmp_path):
     (tmp_path / "x.yaml").write_text("x")
     monkeypatch.setattr(config, "CONFIGS", tmp_path)
     assert config.code_sha256() != a
+
+
+def _copy_sim_modules(dst):
+    import shutil
+    from pathlib import Path
+    for m in config.SIM_MODULES:
+        shutil.copy(Path(config.__file__).with_name(f"{m}.py"), dst / f"{m}.py")
+
+
+def test_code_sha256_covers_every_sim_module(monkeypatch, tmp_path):  # editing a sim module changes the hash
+    _copy_sim_modules(tmp_path)
+    monkeypatch.setattr(config, "__file__", str(tmp_path / "config.py"))
+    a = config.code_sha256()
+    for m in ("sim", "runner", "fits"):
+        f = tmp_path / f"{m}.py"
+        old = f.read_text()
+        f.write_text(old + "\n# edited\n")
+        assert config.code_sha256() != a, m
+        f.write_text(old)
+    assert config.code_sha256() == a
+
+
+def test_code_sha256_raises_on_a_missing_file(monkeypatch, tmp_path):  # no silent skip
+    _copy_sim_modules(tmp_path)
+    monkeypatch.setattr(config, "__file__", str(tmp_path / "config.py"))
+    (tmp_path / "runner.py").unlink()
+    with pytest.raises(FileNotFoundError, match="runner.py"):
+        config.code_sha256()
