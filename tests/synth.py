@@ -12,8 +12,8 @@ Public API (later tasks build on it; keep these signatures stable):
 - ``planted_sigma(orders, i)``: PLANTED's IV for order ``i`` at the mark_case print time and forward.
 - ``with_wild_data(dm, mb, orders, L_ms) -> (dm, mb)``: copies with wild data in (t - L, t] of every order.
 - ``fills_df(**cols)``: a fills frame with defaults for the columns not given.
-- ``random_books(n, seed, dts)``, ``ledger_value_args(book, mk)``: random option books for Tasks 6-7 (need
-  ``optmm.book``; see their docstrings for the assumed interface).
+- ``random_books(n, seed, dts)``, ``ledger_value_args(book, mk)``: random option books for Tasks 6-7 (use
+  ``optmm.book``).
 """
 
 from dataclasses import replace
@@ -363,11 +363,10 @@ def random_books(n: int, seed: int, dts):
     nearest expiry, so T1 = 0 there). Marks: S0 ~ 100,000, F = S exp(0.05 T), sigma = PLANTED's IV at F; mk1 moves
     S by up to 2% and every sigma by up to 3 vol points.
 
-    Assumes Task 6's interface: ``Book(names, expiry, strike, kind)`` with ``expiry`` in ms (as ``Orders``) and
-    ``kind`` "C"/"P", ``add_option(i, qty, coin_delta, t_ms)``, attributes ``coin_balance``, ``perp_contracts``,
-    ``perp_entry``; ``Mark(t_ms, S, F, sigma, T)`` with arrays aligned to the book.
+    Uses ``optmm.book``: ``Book(names, expiry, strike, kind)`` with ``expiry`` in ms (as ``Orders``) and ``kind``
+    "C"/"P"; the marks come from ``book.make_mark(t_ms, S, F, sigma)`` (arrays aligned to the book, T floored at 0).
     """
-    from optmm.book import Book, Mark
+    from optmm.book import Book
 
     rng = np.random.default_rng(seed)
     t0 = to_ms("2025-03-03 10:00")
@@ -392,7 +391,7 @@ def random_books(n: int, seed: int, dts):
             T = np.maximum((exp - t) / YEAR_MS, 0.0)
             F = S * np.exp(BASIS * T)
             sig = np.array([planted_iv(f, k, max(tt, 1e-6)) for f, k, tt in zip(F, K, T, strict=True)]) + bump
-            return Mark(t_ms=t, S=S, F=F, sigma=sig, T=T)
+            return book.make_mark(t, S, F, sig)
 
         S1 = S0 * float(np.exp(rng.uniform(-0.02, 0.02)))
         yield book, mark(t0, S0, 0.0), mark(t1, S1, rng.uniform(-0.03, 0.03, m))
