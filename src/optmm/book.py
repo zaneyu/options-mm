@@ -10,7 +10,7 @@ from dataclasses import dataclass
 
 import numpy as np
 import pandas as pd
-from volsurface import black76, costs, instruments, ledger, snapshot
+from volsurface import black76, costs, instruments, ledger
 
 from optmm import fits, market
 from optmm.config import YEAR_DAYS, bucket
@@ -192,11 +192,13 @@ class Hedger:
         return HedgeExec(t, dc, P, float(S), fee, slip, missing)
 
 
-def exec_price(dm: market.DayMarket, t_ms, S) -> tuple[float, bool]:
-    """``(P, missing)``: the perp close of the candle closing at ``t_ms`` (the last one closed by then); with no
-    candle at all, ``S`` and True."""
-    p = float(snapshot.perp_at(dm.perp, t_ms)[0])
-    return (p, False) if math.isfinite(p) else (float(S), True)
+def exec_price(dm: market.DayMarket, t_ms) -> float:
+    """Close of the candle starting at ``t_ms - 60 s`` (the one closing at ``t_ms``); NaN if that exact candle is
+    absent or not finite. ``Hedger.execute`` turns NaN into P = S and flags it."""
+    if dm.perp is None or dm.perp.empty:
+        return math.nan
+    p = dm.perp.get(int(t_ms) - CANDLE_MS, math.nan)
+    return float(p) if math.isfinite(p) else math.nan
 
 
 class RefMarker:

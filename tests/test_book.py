@@ -176,12 +176,22 @@ def test_refmarker_holds_stale_fit_and_counts():
 def test_exec_price_and_missing_perp():
     dm = _flat_dm()
     t = T0 + 5 * MIN_MS
-    assert exec_price(dm, t, 99_000.0) == (100_000.0, False)
-    dm.perp = dm.perp[dm.perp.index < t - 3 * MIN_MS]  # no candle closed since
-    P, missing = exec_price(dm, t, 99_000.0)
-    assert P == 100_000.0 and not missing  # an older candle is still the last close
+    assert exec_price(dm, t) == 100_000.0
+    dm.perp = dm.perp.drop(t - MIN_MS)  # the closing candle is absent; older closes must not be used
+    assert np.isnan(exec_price(dm, t))
+    assert exec_price(dm, t + MIN_MS) == 100_000.0
     dm.perp = dm.perp.iloc[0:0]
-    assert exec_price(dm, t, 99_000.0) == (99_000.0, True)
+    assert np.isnan(exec_price(dm, t))
+
+
+def test_exec_price_chains_into_execute():
+    dm = _flat_dm()
+    t = T0 + 5 * MIN_MS
+    dm.perp = dm.perp.drop(t - MIN_MS)
+    h = Hedger(1.0, 1.0, "BTC")
+    h.due_ms = t
+    ex = h.execute(0.5 * 3, 99_000.0, exec_price(dm, t), D)
+    assert ex.perp_missing and ex.P == 99_000.0 and ex.t_ms == t
 
 
 def test_execute_sizes_at_execution_and_clears_due():
