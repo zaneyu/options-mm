@@ -245,12 +245,13 @@ def bench_worker(a) -> dict:
 
 
 def markouts_worker(a) -> tuple[pd.DataFrame, int]:
-    """``runner.run_markouts`` with leave-out refits on one chunk of fills, ``a = (fills, currency, cache)``; returns
-    the markout columns and the chunk's truncated count."""
+    """``runner.run_markouts`` with leave-out refits on one chunk of fills, ``a = (fills, currency, cache)`` or
+    ``(fills, currency, cache, split)`` (split defaults to "design"); returns the markout columns and the chunk's
+    truncated count."""
     from optmm import runner
 
-    fills, currency, cache = a
-    m = runner.run_markouts(fills, currency, cache, "design", leaveout=True)
+    fills, currency, cache, *rest = a
+    m = runner.run_markouts(fills, currency, cache, rest[0] if rest else "design", leaveout=True)
     n = int(m.attrs.get("truncated", 0))
     m.attrs = {}
     return m, n

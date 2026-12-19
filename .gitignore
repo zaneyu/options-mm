@@ -8,3 +8,5 @@ __pycache__/
 .DS_Store
 results/cache/
 results/design/*/runs/
+results/holdout/*/runs/
+results/holdout_smoke/
