@@ -14,9 +14,10 @@ from volsurface import costs
 from optmm.config import option_maker_fee_coin
 from optmm.quote import Quote
 
-__all__ = ["Fill", "Depletion", "maker_qty", "crossed_slices", "match", "CROSSED_MODES"]
+__all__ = ["Fill", "Depletion", "maker_qty", "crossed_slices", "match", "CROSSED_MODES", "QTY_EPS"]
 
 EPS = 1e-13  # price tolerance (1e-9 of the 1e-4 price unit): prints and our prices share the tick grid
+QTY_EPS = 1e-9  # size tolerance (coin): smaller sizes are float residue and never fill
 CROSSED_MODES = ("trade", "withdraw")
 
 
@@ -51,9 +52,10 @@ def maker_qty(taker_side, px, amt, our_px, resting, q) -> float:
     amt = np.asarray(amt, float)
     if a > p.max() + EPS:
         return 0.0
-    better = amt[p < a - EPS].sum()
+    # sum(amt) - better - (1-q)*equal, written as beyond + q*equal so it does not cancel to float residue
+    beyond = amt[p > a + EPS].sum()
     equal = amt[np.abs(p - a) <= EPS].sum()
-    return float(min(resting, max(0.0, amt.sum() - better - (1.0 - q) * equal)))
+    return float(min(resting, beyond + q * equal))
 
 
 def crossed_slices(taker_side, px, amt, our_opp_px, resting) -> list[tuple[float, float]]:
@@ -69,10 +71,10 @@ def crossed_slices(taker_side, px, amt, our_opp_px, resting) -> list[tuple[float
     b = taker_side * our_opp_px
     out, left = [], float(resting)
     for j in np.argsort(p, kind="stable"):
-        if not p[j] < b - EPS or left <= 0:
+        if not p[j] < b - EPS or left <= QTY_EPS:
             break
         take = min(left, float(amt[j]))
-        if take > 0:
+        if take > QTY_EPS:
             out.append((take, float(taker_side * p[j])))
             left -= take
     return out
@@ -92,14 +94,14 @@ def match(t_ms, oid, inst, taker_side, px, amt, tids, quote: Quote, rest_bid, re
     opp_px, opp_rest = (quote.bid, rest_bid) if taker_side > 0 else (quote.ask, rest_ask)
     if crossed == "trade":
         sl = crossed_slices(taker_side, px, amt, opp_px, opp_rest)
-        if sl:
-            qty = sum(s for s, _ in sl)
+        qty = sum(s for s, _ in sl)
+        if qty >= QTY_EPS:
             price = sl[0][1] if len(sl) == 1 else sum(s * p for s, p in sl) / qty
             fee = sum(costs.option_fee_coin(s, p, date) for s, p in sl)
             return Fill(t_ms, oid, inst, taker_side, qty, price, "crossed", fee, tids)
     our_px, rest = (quote.ask, rest_ask) if taker_side > 0 else (quote.bid, rest_bid)
     qty = maker_qty(taker_side, px, amt, our_px, rest, q)
-    if qty <= 0:
+    if qty < QTY_EPS:
         return None
     return Fill(t_ms, oid, inst, -taker_side, qty, our_px, "maker", option_maker_fee_coin(qty, our_px, date), tids)
 
@@ -118,7 +120,8 @@ class Depletion:
         ep = self._ep.get((inst, side))
         if ep is None or t_ms >= ep[0]:
             return float(Q)
-        return max(0.0, float(Q) - ep[1])
+        r = float(Q) - ep[1]
+        return r if r >= QTY_EPS else 0.0
 
     def record(self, inst, side, qty, t_ms, L_ms) -> None:
         key = (inst, side)

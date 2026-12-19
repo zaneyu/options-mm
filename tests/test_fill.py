@@ -120,3 +120,26 @@ def test_depletion_new_episode_after_refill():
     d.record(0, +1, 0.3, T0 + 1000, 1000)  # first episode already refilled: starts afresh
     assert d.remaining(0, +1, T0 + 1500, 1.0) == approx(0.7)
     assert d.remaining(0, +1, T0 + 2000, 1.0) == 1.0
+
+
+def test_q0_equal_price_is_exactly_zero():
+    # sum - better - (1-q)*equal cancels to 2.78e-17 here; the rule gives exactly 0
+    assert maker_qty(+1, [0.010, 0.011], [0.1, 0.2], 0.011, 5, 0.0) == 0
+    assert match(T0, 5, 0, +1, [0.010, 0.011], [0.1, 0.2], ("a", "b"), QB, 1, 1, 0.0, "trade", D) is None
+
+
+def test_depletion_residue_snaps_to_zero_and_never_fills():
+    d = Depletion()
+    for i, x in enumerate((0.6, 0.3, 0.1)):
+        d.record(0, -1, x, T0 + i, 1000)
+    rest = d.remaining(0, -1, T0 + 10, 1.0)
+    assert rest == 0
+    assert match(T0 + 10, 6, 0, +1, [0.012], [1.0], ("a",), QB, 1, rest, .5, "trade", D) is None
+
+
+def test_crossed_branch_not_taken_on_dust():
+    dust = 1.0 - 0.6 - 0.3 - 0.1  # 1.11e-16
+    assert 0 < dust < 1e-9
+    assert crossed_slices(+1, [0.008, 0.012], [1, 1], 0.009, dust) == []
+    f = match(T0, 8, 0, +1, [0.008, 0.012], [1, 1], ("a",), QB, dust, 1, .5, "trade", D)
+    assert (f.kind, f.our_side, f.qty, f.price) == ("maker", -1, 1.0, 0.011)
