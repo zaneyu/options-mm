@@ -50,11 +50,19 @@ def _perp_coin(book: Book) -> float:
 
 def value(book: Book, mk: Mark) -> float:
     """``ledger.value_usd`` of the book at ``mk`` (flat instruments skipped, whatever their mark)."""
-    v = mk.S * book.coin_balance + mk.S * _perp_coin(book) - book.perp_contracts
     h = book.qty != 0
-    if h.any():
-        F = mk.F[h]
-        v += np.sum(book.qty[h] * _unit_usd(F, book.strike[h], mk.T[h], mk.sigma[h], book.kind[h]) * mk.S / F)
+    if not h.any():
+        return _value(book, mk.S, None, None, None)
+    F = mk.F[h]
+    return _value(book, mk.S, book.qty[h], _unit_usd(F, book.strike[h], mk.T[h], mk.sigma[h], book.kind[h]), F)
+
+
+def _value(book: Book, S: float, q, unit, F) -> float:
+    """``value`` from the held quantities ``q`` and their USD unit prices ``unit`` at forwards ``F`` (None: none
+    held)."""
+    v = S * book.coin_balance + S * _perp_coin(book) - book.perp_contracts
+    if q is not None:
+        v += np.sum(q * unit * S / F)
     return float(v)
 
 
@@ -88,7 +96,7 @@ def step_vec(book: Book, mk0: Mark, mk1: Mark) -> dict:
     out["carry"] = float(np.sum(q * carry))
     out["residual"] = float(np.sum(q * (c1 * rho1 - rho0 * (c0 + sum(taylor.values())) - carry)))
     out["hedge"] = (book.coin_balance + _perp_coin(book)) * (S1 - S0)
-    out["total"] = value(book, mk1) - value(book, mk0)
+    out["total"] = _value(book, S1, q, c1, F1) - _value(book, S0, q, c0, F0)  # = value(mk1) - value(mk0)
     return {k: out[k] for k in (*TERMS, "total")}
 
 

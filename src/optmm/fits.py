@@ -64,30 +64,56 @@ class HourFit:
     curve_inputs: tuple | None
     basis_index: float
     _curve: Callable | None = field(default=None, init=False, repr=False, compare=False)
+    _iv: dict | None = field(default=None, init=False, repr=False, compare=False)
 
     def __getstate__(self):
         d = dict(self.__dict__)
         d["_curve"] = None
+        d.pop("_iv", None)
         return d
 
 
 def curve(fit: HourFit) -> Callable:
     """``expiry -> (F_H(e), source)``: A's ``forward_curve`` at ``fit.at`` from the stored inputs, as the snapshot
-    used it; ``(nan, "none")`` for every expiry without curve inputs. Built once per fit."""
+    used it; ``(nan, "none")`` for every expiry without curve inputs. Built once per fit and memoised per expiry
+    (the curve is a pure function of the expiry)."""
     if fit._curve is None:
         if fit.curve_inputs is None:
             fit._curve = lambda e: (float("nan"), "none")
         else:
             c = forward.forward_curve(fit.at, *fit.curve_inputs, min_node_T=snapshot.MIN_NODE_T)
-            fit._curve = lambda e: c(_expiry_ts(e))
+            memo: dict = {}
+
+            def at(e):
+                k = int(e) if isinstance(e, (int, np.integer)) else _expiry_ts(e).value
+                if k not in memo:
+                    memo[k] = c(_expiry_ts(e))
+                return memo[k]
+
+            fit._curve = at
     return fit._curve
 
 
 def ssvi_iv(fit: HourFit, expiry, K) -> np.ndarray:
     """Sticky-strike SSVI IV: k = ln(K / F_H(e)), T_H = year_frac(e, H), sigma = sqrt(w(k, T_H) / T_H).
 
-    Unfitted expiries take A's ``theta_at`` interpolation. NaN without params, at T_H <= 0 or where w < 0."""
+    Unfitted expiries take A's ``theta_at`` interpolation. NaN without params, at T_H <= 0 or where w < 0.
+
+    Memoised on the fit per (expiry, strike array): the same inputs return the same (read-only) array, computed
+    exactly as on the first call."""
     K = np.atleast_1d(np.asarray(K, dtype=float))
+    key = (int(expiry) if isinstance(expiry, (int, np.integer)) else _expiry_ts(expiry).value, K.tobytes())
+    if fit._iv is None:
+        fit._iv = {}
+    out = fit._iv.get(key)
+    if out is None:
+        out = _ssvi_iv(fit, expiry, K)
+        out.flags.writeable = False
+        fit._iv[key] = out
+    return out
+
+
+def _ssvi_iv(fit: HourFit, expiry, K: np.ndarray) -> np.ndarray:
     e = _expiry_ts(expiry)
     T_H = year_frac(e, fit.at)
     if fit.params is None or not T_H > 0:

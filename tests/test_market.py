@@ -95,3 +95,20 @@ def test_load_day_locked(b_locked, tmp_path, monkeypatch):
         load_day("BTC", ts("2025-12-01"), tmp_path)
     with pytest.raises(BLocked):  # the last design day needs the 2025-12-01 00:00 fit unless terminal
         load_day("BTC", ts("2025-11-30"), tmp_path)
+
+
+def test_forwards_perp_cache_matches_A_and_follows_a_new_series():
+    from volsurface import snapshot
+
+    from optmm import market
+
+    dm = synth._flat_dm()
+    rng = np.random.default_rng(1)
+    dm.perp = dm.perp * (1 + 0.01 * rng.normal(size=len(dm.perp)))
+    t = synth.to_ms(synth.DAY0) + rng.integers(-synth.HOUR_MS, 24 * synth.HOUR_MS, 200)
+    ends, close = market._perp_arrays(dm)
+    j = np.searchsorted(ends, t, side="right") - 1
+    assert np.array_equal(np.where(j >= 0, close[np.clip(j, 0, None)], np.nan), snapshot.perp_at(dm.perp, t),
+                          equal_nan=True)
+    dm.perp = dm.perp.iloc[::2] * 1.1  # a new Series: the cache must not serve the old one
+    assert np.array_equal(market._perp_arrays(dm)[1], dm.perp.to_numpy())

@@ -87,6 +87,18 @@ def _last(arr_t: np.ndarray, t: np.ndarray) -> np.ndarray:
     return np.searchsorted(arr_t, t, side="right") - 1
 
 
+def _perp_arrays(dm: DayMarket) -> tuple[np.ndarray | None, np.ndarray | None]:
+    """``(candle ends, closes)`` of ``dm.perp`` as arrays, cached on ``dm`` for that very Series (None if empty)."""
+    c = dm.__dict__.get("_perp_np")
+    if c is None or c[0] is not dm.perp:
+        p = dm.perp
+        arrs = (None, None) if p is None or p.empty else (p.index.to_numpy(np.int64) + 60_000,
+                                                          p.to_numpy(dtype=float))
+        c = (p, *arrs)
+        dm.__dict__["_perp_np"] = c
+    return c[1], c[2]
+
+
 def forwards(dm: DayMarket, t_ms, expiry_ms) -> tuple[np.ndarray, np.ndarray]:
     """Vectorised quote forward: per (t, expiry) pair, ``(F, source)`` with source in {index, perp, stale}."""
     t = np.atleast_1d(np.asarray(t_ms, dtype=np.int64))
@@ -100,13 +112,15 @@ def forwards(dm: DayMarket, t_ms, expiry_ms) -> tuple[np.ndarray, np.ndarray]:
     else:  # a day without option prints: the perp or stale path
         idx_age = np.full(t.shape, np.iinfo(np.int64).max)
         idx_now = np.full(t.shape, np.nan)
-    p_t = snapshot.perp_at(dm.perp, t)
-    p_H = snapshot.perp_at(dm.perp, H)
-    if dm.perp is None or dm.perp.empty:
+    ends, close = _perp_arrays(dm)
+    if ends is None:
+        p_t = p_H = np.full(t.shape, np.nan)
         perp_age = np.full(t.shape, np.iinfo(np.int64).max)
-    else:
-        ends = dm.perp.index.to_numpy(np.int64) + 60_000
+    else:  # snapshot.perp_at on the cached arrays: the close of the last candle fully closed by t
         j = _last(ends, t)
+        p_t = np.where(j >= 0, close[np.clip(j, 0, None)], np.nan)
+        jH = _last(ends, H)
+        p_H = np.where(jH >= 0, close[np.clip(jH, 0, None)], np.nan)
         perp_age = np.where(j >= 0, t - ends[np.clip(j, 0, None)], np.iinfo(np.int64).max)
     F_H = np.full(t.shape, np.nan)
     basis = np.full(t.shape, np.nan)

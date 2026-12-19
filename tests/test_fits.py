@@ -118,3 +118,16 @@ def test_hour_fit_locked(b_locked, tmp_path):
     f.write_bytes(pickle.dumps("must not be read"))
     with pytest.raises(BLocked):
         hour_fit("BTC", ts("2025-12-01 01:00"), tmp_path)
+
+
+def test_ssvi_iv_memo_is_exact_and_read_only():
+    fit = synth.flat_fit("2025-03-03 10:00")
+    K = np.array([90_000.0, 100_000.0, 110_000.0])
+    fresh = synth.flat_fit("2025-03-03 10:00")
+    a = ssvi_iv(fit, synth.E0, K)
+    b = ssvi_iv(fit, int(synth.E0.value // 1_000_000), K)  # ms key: another memo entry, the same values
+    assert np.array_equal(a, ssvi_iv(fresh, synth.E0, K)) and np.array_equal(a, b)
+    assert ssvi_iv(fit, synth.E0, K) is a and not a.flags.writeable
+    assert np.array_equal(ssvi_iv(fit, synth.E0, K[:2]), a[:2])
+    assert curve(fit)(synth.E0) == curve(fresh)(int(synth.E0.value // 1_000_000))
+    assert "_iv" not in pickle.loads(pickle.dumps(fit)).__dict__

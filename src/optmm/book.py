@@ -105,7 +105,8 @@ class Book:
 def delta_coin(book: Book, mk: Mark) -> float:
     """``ledger.hedge_delta`` of the book at ``mk``: coin balance + perp coin exposure + sum qty * Black-76 delta
     (the intrinsic step at T <= 0). Flat instruments are skipped, whatever their mark."""
-    d = book.coin_balance + float(ledger.perp_coin_exposure(book.position()))
+    perp = ledger.Position(book.coin_balance, [], book.perp_contracts, book.perp_entry)  # the options do not enter
+    d = book.coin_balance + float(ledger.perp_coin_exposure(perp))
     live = book.qty != 0
     for kd in ("C", "P"):
         m = live & (book.kind == kd)
