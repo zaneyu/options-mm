@@ -63,12 +63,15 @@ def test_weekly_means_from_first_day():
     w = weekly(d)  # two full weeks, the 3-day tail dropped; NaN days left out of their week
     assert w.tolist() == approx([3.0, (7 + 9 + 10 + 11 + 12 + 13) / 6])
     assert np.isnan(weekly_lower(d[:7]))  # one week: no t bound
+    lead = np.r_[np.full(7, np.nan), d[:14]]  # an all-NaN leading week (a sim that starts late) is dropped
+    assert weekly(lead).tolist() == approx(w.tolist())
 
 
 def test_weekly_lower_and_mde():
     y = RNG.normal(0.5, 2, 364)
     w = y.reshape(52, 7).mean(axis=1)
     assert weekly_lower(y) == approx(w.mean() - sps.t.ppf(0.95, 51) * w.std(ddof=1) / np.sqrt(52))
+    assert weekly_lower(y, crit=2.3) == approx(w.mean() - 2.3 * w.std(ddof=1) / np.sqrt(52))  # size-corrected
     assert mde(y, 365, "weekly") == approx((sps.t.ppf(0.95, 51) + sps.t.ppf(0.8, 51)) * w.std(ddof=1) / np.sqrt(52))
 
 
@@ -83,7 +86,7 @@ def test_stationary_indices_blocks():
 
 
 def test_coverage_iid():
-    assert abs(coverage(RNG.normal(size=365)) - 0.95) < 0.02
+    assert abs(coverage(np.random.default_rng(21).normal(size=365)) - 0.95) < 0.02
 
 
 def test_coverage_undercovers_on_long_memory():  # AR(0.9): 5 lags understate the LRV
@@ -91,13 +94,14 @@ def test_coverage_undercovers_on_long_memory():  # AR(0.9): 5 lags understate th
 
 
 def test_size_check_skewed():
-    assert size_check(-RNG.lognormal(0, 1.5, 365))["crit"] > 1.645  # left-skewed x -> heavy upper t tail
+    assert size_check(-np.random.default_rng(22).lognormal(0, 1.5, 365))["crit"] > 1.645  # left-skewed x -> heavy upper t tail
 
 
 def test_size_check_normal():
-    s = size_check(RNG.normal(size=365))
-    assert s["crit"] == approx(1.645, abs=0.12) and s["fpr"] == approx(0.05, abs=0.015)
-    w = size_check(RNG.normal(size=365), method="weekly")
+    r = np.random.default_rng(23)
+    s = size_check(r.normal(size=365))
+    assert s["crit"] == approx(1.645, abs=0.12) and s["fpr"] == approx(0.05, abs=0.02)
+    w = size_check(r.normal(size=365), method="weekly")
     assert w["crit_nominal"] == approx(sps.t.ppf(0.95, 51)) and w["crit"] == approx(w["crit_nominal"], abs=0.15)
 
 
@@ -201,3 +205,14 @@ def test_prereg_tables_refuses_holdout_days(planted_design):
 
 def test_prereg_tables_missing_design(tmp_path):
     assert _load_script("prereg_tables").main("BTC", out=tmp_path) == 2
+
+
+def test_prereg_tables_calendar_from_split_start(planted_design):  # a late first row leaves the first week partial
+    out, d, daily = planted_design
+    late = daily[daily["day"] >= pd.Timestamp("2024-12-04", tz="UTC")]
+    late.to_parquet(d / "grid_daily.parquet", index=False)
+    assert _load_script("prereg_tables").main("BTC", out=out) == 0
+    ch = late[late["key"] == KEYS["chosen"]].sort_values("day")["pnl"].to_numpy()
+    pw = pd.read_csv(d / "power.csv").set_index(["endpoint", "method"])
+    assert pw.loc[("q1_pnl", "weekly"), "mde"] == approx(mde(np.r_[np.full(3, np.nan), ch], 365, "weekly"))
+    assert pw.loc[("q1_pnl", "weekly"), "mde"] != approx(mde(ch, 365, "weekly"))

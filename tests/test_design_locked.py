@@ -48,9 +48,13 @@ def test_full_design_pipeline_locked(b_locked, a_locked, store_root, monkeypatch
     out = tmp_path / "results"
     assert run_design.main("BTC", stages=STAGES, smoke=True, days=("2025-11-28", "2025-11-30"), out=out,
                            processes=1) == 0
-    assert prereg_tables.main("BTC", out=out) == 0
     assert reads and max(e for _, e in reads) < periods.HOLDOUT_START
+    n_reads = len(reads)
+    assert prereg_tables.main("BTC", out=out) == 0
+    assert len(reads) == n_reads  # the tables read design outputs only, never the store
     d = out / "design" / "BTC"
+    g = pd.read_parquet(d / "grid_daily.parquet")  # one row per configuration per simulated day, fills or not
+    assert g.groupby("key")["day"].nunique().eq(3).all() and len(g) == 4 * 3 and g["pnl"].notna().all()
     for f in ("power.csv", "coverage.csv", "size.csv", "delta.csv"):
         assert (d / f).exists()
     fz = json.loads((d / "frozen.json").read_text())

@@ -15,7 +15,9 @@ writes, next to them:
 - ``delta.csv``: delta = 0.10 x the chosen configuration's design mean |daily sum edge_ref| (delta_Q3 = delta).
 
 It records all of this under ``inference`` in ``frozen.json`` (rewritten in run_design's format; the other keys are
-kept). Series are calendar-aligned from the first design day; a missing day is NaN.
+kept). Series are calendar-aligned from the split's first day (``lock.DESIGN_START``), so the weekly means start
+there; a day the sim did not run is NaN (``weekly`` drops an all-NaN week). The sim writes a row for every day it
+runs, no-fill days included (``sim._Day.run`` always closes the day).
 """
 
 import argparse
@@ -56,7 +58,7 @@ def endpoints(daily: pd.DataFrame, fz: dict) -> tuple[dict, pd.DataFrame]:
     if (days >= lock.HOLDOUT_START).any():
         raise ValueError("grid_daily.parquet has holdout days: the tables use design data only")
     daily = daily.assign(day=days.dt.normalize())
-    cal = pd.date_range(daily["day"].min(), daily["day"].max(), freq="D")
+    cal = pd.date_range(lock.DESIGN_START, daily["day"].max(), freq="D")  # weekly means start at the split's day 1
     ch = _series(daily, fz["chosen"], cal)
     out = {"q1_pnl": ch["pnl"].to_numpy(float),
            "q2_diff": (ch["pnl"] - _series(daily, fz["other_source"], cal)["pnl"]).to_numpy(float),

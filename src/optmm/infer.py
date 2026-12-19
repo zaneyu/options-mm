@@ -95,16 +95,18 @@ def weekly(x) -> np.ndarray:
     return s[n > 0] / n[n > 0]
 
 
-def _t_lower(w: np.ndarray, alpha: float) -> float:
+def _t_lower(w: np.ndarray, alpha: float, crit: float | None = None) -> float:
     m = len(w)
     if m < 2:
         return math.nan
-    return float(w.mean() - sps.t.ppf(1 - alpha, m - 1) * w.std(ddof=1) / np.sqrt(m))
+    c = sps.t.ppf(1 - alpha, m - 1) if crit is None else crit
+    return float(w.mean() - c * w.std(ddof=1) / np.sqrt(m))
 
 
-def weekly_lower(x, alpha: float = ALPHA) -> float:
-    """One-sided Student-t lower bound on the mean of ``weekly(x)``; NaN with fewer than 2 weeks."""
-    return _t_lower(weekly(x), alpha)
+def weekly_lower(x, alpha: float = ALPHA, crit: float | None = None) -> float:
+    """One-sided Student-t lower bound on the mean of ``weekly(x)``; NaN with fewer than 2 weeks. ``crit`` defaults
+    to t_{1-alpha, m-1} (a size-corrected value replaces it for the secondary bound)."""
+    return _t_lower(weekly(x), alpha, crit)
 
 
 # ---------------------------------------------------------------- MDE
