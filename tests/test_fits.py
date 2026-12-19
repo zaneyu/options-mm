@@ -1,0 +1,110 @@
+import importlib.util
+import pickle
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import pytest
+import volsurface
+from pytest import approx
+from volsurface import store
+from volsurface.ledger import year_frac
+
+import synth
+from optmm.fits import FROZEN_CFG, HourFit, build_hour, curve, hour_fit, ssvi_iv
+from optmm.lock import BLocked
+
+H = pd.Timestamp("2025-03-03 10:00", tz="UTC")
+D = H.normalize()
+
+
+def ts(s):
+    return pd.Timestamp(s, tz="UTC")
+
+
+def load_run_design():
+    p = Path(volsurface.__file__).resolve().parents[2] / "scripts" / "run_design.py"
+    spec = importlib.util.spec_from_file_location("a_run_design", p)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def store_trade_ids(currency, lo, hi, n=3):
+    """``n`` trade ids of non-block, non-combo prints in [lo, hi], spread over the window."""
+    t = store.load_trades(currency, lo, hi)
+    t = t[t["block_trade_id"].isna() & t["combo_id"].isna()]
+    return list(t["trade_id"].astype(str).iloc[np.linspace(0, len(t) - 1, n).astype(int)])
+
+
+@pytest.fixture
+def two_days(store_root):
+    synth.write_store(store_root, "BTC", "2025-03-02", "2025-03-03")
+    return store_root
+
+
+def test_build_hour_equals_A_worker(two_days, tmp_path):
+    rd = load_run_design()
+    rd._snapshot_worker(("BTC", H, FROZEN_CFG, tmp_path))
+    a = pickle.loads((tmp_path / "hourly_w1_c5_da" / f"{H:%Y%m%dT%H}.pkl").read_bytes())
+    b = build_hour("BTC", H)
+    assert b.params is not None and b.T and a["curve_inputs"][2]  # a real fit with parity nodes
+    assert b.params == a["snap"].fits["ssvi"] and b.T == a["snap"].T and b.curve_inputs == a["curve_inputs"]
+
+
+def test_build_hour_without_perp_has_no_fit(store_root):  # A's worker: no curve inputs -> no fit
+    synth.write_store(store_root, "BTC", "2025-03-03", "2025-03-03")
+    for f in store_root.glob("*/candles/BTC-PERPETUAL/*.parquet"):
+        f.unlink()
+    b = build_hour("BTC", H)
+    assert b.params is None and b.T == {} and b.curve_inputs is None
+
+
+def test_leave_out_equals_deleted_rows(two_days):
+    # three prints in the hour window (window and parity) and three before midnight (day proxy and the curve at D)
+    ids = frozenset(store_trade_ids("BTC", H - pd.Timedelta(hours=1), H)
+                    + store_trade_ids("BTC", D - pd.Timedelta(minutes=59), D - pd.Timedelta(minutes=1)))
+    full = build_hour("BTC", H)
+    a = build_hour("BTC", H, ids)
+    assert a.params != full.params or a.curve_inputs != full.curve_inputs  # the exclusion bites
+    assert synth.delete_trades(two_days, "BTC", ids) == 6
+    b = build_hour("BTC", H)
+    assert a.params == b.params and a.T == b.T and a.curve_inputs == b.curve_inputs
+    assert a.basis_index == b.basis_index
+
+
+def test_basis_index_is_last_non_block_print(two_days):
+    t = store.load_trades("BTC", H - pd.Timedelta(hours=1), H)
+    t = t[t["block_trade_id"].isna()].sort_values("timestamp", kind="stable")
+    assert build_hour("BTC", H).basis_index == t["index_price"].iloc[-1]
+
+
+def test_ssvi_iv_sticky_strike():
+    fit = synth.flat_fit(H, F=101_000.0)
+    e, K = synth.E0, np.array([90_000.0, 101_000.0, 120_000.0])
+    F_H, T_H = 101_000.0, year_frac(synth.E0, H)
+    assert curve(fit)(e) == (F_H, "future")
+    assert ssvi_iv(fit, e, K) == approx(np.sqrt(fit.params.w(np.log(K / F_H), T_H) / T_H))
+    assert ssvi_iv(fit, int(e.value // 1_000_000), K) == approx(ssvi_iv(fit, e, K))  # expiry in ms works too
+
+
+def test_ssvi_iv_nan_without_params_or_after_expiry():
+    fit = synth.flat_fit(H)
+    assert np.isnan(ssvi_iv(HourFit(H, None, {}, fit.curve_inputs, 1.0), synth.E0, [100_000.0])).all()
+    assert np.isnan(ssvi_iv(fit, ts("2025-03-03 08:00"), [100_000.0])).all()
+
+
+def test_hour_fit_caches_and_pickles(two_days, tmp_path, monkeypatch):
+    a = hour_fit("BTC", H, tmp_path)
+    assert (tmp_path / "fits" / f"{H:%Y%m%dT%H}.pkl").exists() and (tmp_path / "proxy" / f"{D.date()}.pkl").exists()
+    monkeypatch.setattr(store, "load_trades", lambda *a, **k: pytest.fail("store read"))
+    b = hour_fit("BTC", H, tmp_path)
+    assert a == b and curve(b)(synth.E0) == curve(a)(synth.E0)
+
+
+def test_hour_fit_locked(b_locked, tmp_path):
+    f = tmp_path / "fits" / "20251201T01.pkl"
+    f.parent.mkdir(parents=True)
+    f.write_bytes(pickle.dumps("must not be read"))
+    with pytest.raises(BLocked):
+        hour_fit("BTC", ts("2025-12-01 01:00"), tmp_path)
