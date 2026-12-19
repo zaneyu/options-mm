@@ -131,3 +131,57 @@ def test_ssvi_iv_memo_is_exact_and_read_only():
     assert np.array_equal(ssvi_iv(fit, synth.E0, K[:2]), a[:2])
     assert curve(fit)(synth.E0) == curve(fresh)(int(synth.E0.value // 1_000_000))
     assert "_iv" not in pickle.loads(pickle.dumps(fit)).__dict__
+
+
+# ---------------------------------------------------------------- design amendment A: past the last fitted expiry
+
+E_BEYOND = synth.ts("2025-06-27 08:00")  # later than flat_fit's only fitted expiry E0 (2025-03-28)
+
+
+def _flat_iv(fit, e, K):
+    """Hand formula: sigma_L at k * sqrt(T_L / T) on the last fitted node (F_H = 100,000 for every expiry here)."""
+    T_L, T = fit.T[synth.E0], year_frac(e, fit.at)
+    k = np.log(np.asarray(K, float) / 100_000.0) * np.sqrt(T_L / T)
+    return np.sqrt(fit.params.w(k, T_L) / T_L)
+
+
+def _last_node_fit():
+    """flat_fit whose SSVI has its last theta node at E0 (as a real hour fit does): theta = 0.36 T up to T_L."""
+    import dataclasses
+
+    fit = synth.flat_fit("2025-03-03 10:00")
+    T_L = fit.T[synth.E0]
+    p = synth.PLANTED
+    return dataclasses.replace(fit, params=type(p)({0.01: 0.0036, T_L: 0.36 * T_L}, p.rho, p.eta, p.gamma))
+
+
+def test_ssvi_iv_beyond_last_fitted_expiry():
+    fit = _last_node_fit()
+    K = np.array([80_000.0, 100_000.0, 120_000.0])
+    flat = ssvi_iv(fit, E_BEYOND, K)
+    T_L, T = fit.T[synth.E0], year_frac(E_BEYOND, fit.at)
+    k = np.log(K / 100_000.0) * np.sqrt(T_L / T)  # hand: the last smile at the same standardised moneyness
+    assert flat == approx(np.sqrt(fit.params.w(k, T_L) / T_L), rel=1e-12)
+    assert flat[1] == approx(0.6, rel=1e-12)  # theta = 0.36 T: ATM sigma 0.6 at the last node, held flat
+    a_flat_theta = np.sqrt(fit.params.w(0.0, T) / T)  # A's flat theta: ATM sigma sqrt(0.36 T_L / T)
+    assert a_flat_theta == approx(0.6 * np.sqrt(T_L / T)) and a_flat_theta < 0.5  # what the amendment replaces
+    assert np.isnan(ssvi_iv(fit, E_BEYOND, K, beyond="nan")).all()
+    inside = ssvi_iv(fit, synth.E0, K, beyond="nan")  # the fitted range is unchanged in both modes
+    T0 = year_frac(synth.E0, fit.at)
+    assert np.array_equal(inside, ssvi_iv(fit, synth.E0, K))
+    assert inside == approx(np.sqrt(synth.PLANTED.w(np.log(K / 100_000.0), T0) / T0), rel=1e-12)
+
+
+def test_refmarker_marks_beyond_with_flat_iv_and_inside_unchanged():
+    from optmm.book import Book, RefMarker
+
+    dm = synth._flat_dm()
+    names = [synth.opt_name("BTC", e, 120_000.0, "C") for e in (synth.E0, E_BEYOND)]
+    book = Book(names, [synth.to_ms(synth.E0), synth.to_ms(E_BEYOND)], [120_000.0, 120_000.0], ["C", "C"])
+    book.qty[:] = [1.0, -2.0]
+    t = synth.to_ms("2025-03-03 10:30")
+    mk = RefMarker(dm).mark(book, t)
+    fit = dm.fits[synth.ts("2025-03-03 10:00")]
+    T0 = year_frac(synth.E0, fit.at)
+    assert mk.sigma[0] == approx(np.sqrt(synth.PLANTED.w(np.log(1.2), T0) / T0), rel=1e-12)
+    assert mk.sigma[1] == approx(_flat_iv(fit, E_BEYOND, [120_000.0])[0], rel=1e-12)

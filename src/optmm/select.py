@@ -2,8 +2,9 @@
 
 - Sizing flow: every in-scope non-combo taker order, at the ``ssvi`` reference and the order's own time, with data
   strictly before t (``STRICT_MS``): an order never feeds its own forward, fit or listing.
-- ``V_ref[b] = 5 * median_day |net signed taker vega in b| * Q / median taker size``; ``G_ref`` likewise from the
-  daily net Gamma$ over all buckets. Vega in USD per vol point, Gamma$ = qty * Gamma * F * S * 0.01
+- ``V_ref[b] = 5 * median_day |net signed taker vega in b| * min(Q, m) / m`` with m the median taker size (design
+  amendment B: a fill never exceeds the taker's order, so Q > m cannot scale capture up); ``G_ref`` likewise from
+  the daily net Gamma$ over all buckets. Vega in USD per vol point, Gamma$ = qty * Gamma * F * S * 0.01
   (``quote.unit_greeks``).
 - Pick: the highest full-design HAC t (Newey-West, 5 lags) of mean daily P&L among configurations with at least 95%
   of the grid's maximum fill-days; ties go to smaller h, then kappa, then b, then ssvi.
@@ -62,7 +63,7 @@ def day_flow(inp: sim.DayInputs) -> pd.DataFrame:
 
 
 def sizing(flow_df: pd.DataFrame, Q: float) -> dict:
-    """``V_ref`` (per bucket), ``G_ref``, the medians they come from (``med_vega`` per bucket, ``med_gamma``,
+    """``V_ref`` (per bucket) and ``G_ref`` = 5 x median x min(Q, med_size) / med_size, the medians they come from (``med_vega`` per bucket, ``med_gamma``,
     ``med_size``), ``Q``, ``pos_lim`` = 10 Q and ``n_days``. Days are those present in ``flow_df``; a bucket
     without flow on a day nets 0 there."""
     days = sorted(flow_df["day"].unique())
@@ -72,7 +73,8 @@ def sizing(flow_df: pd.DataFrame, Q: float) -> dict:
     med_v = [float(np.median(np.abs(net_v[b].to_numpy()))) for b in (0, 1, 2)]
     med_g = float(np.median(np.abs(net_g.to_numpy())))
     med_s = float(flow_df["size"].median())
-    return {"V_ref": tuple(LIMIT_MULT * v * Q / med_s for v in med_v), "G_ref": LIMIT_MULT * med_g * Q / med_s,
+    f = min(Q, med_s) / med_s  # a fill never exceeds the taker's order: Q above the median size scales nothing up
+    return {"V_ref": tuple(LIMIT_MULT * v * f for v in med_v), "G_ref": LIMIT_MULT * med_g * f,
             "med_vega": tuple(med_v), "med_gamma": med_g, "med_size": med_s, "Q": float(Q), "pos_lim": 10.0 * Q,
             "n_days": len(days), "n_orders": len(flow_df)}
 

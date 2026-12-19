@@ -144,7 +144,14 @@ def test_sizing_gamma_and_medians():
     f = flow_bucket0_daily_net([2, -4, 6], size_median=2)
     s = sizing(f, 1.0)
     assert s["med_vega"][0] == approx(4) and s["med_gamma"] == approx(1.0) and s["med_size"] == approx(2)
-    assert s["G_ref"] == approx(5 * 1.0 * 1 / 2) and s["V_ref"][1] == 0.0
+    assert s["G_ref"] == approx(5 * 1.0 * 1 / 2) and s["V_ref"][1] == 0.0  # Q = 1 < size 2: factor Q / size
+
+
+def test_sizing_factor_caps_at_the_taker_size():  # Q = 1 above the median size 0.5: factor min(Q, m) / m = 1
+    s = sizing(flow_bucket0_daily_net([2, -4, 6], size_median=0.5), 1.0)
+    assert s["V_ref"][0] == approx(5 * 4 * 1.0) and s["G_ref"] == approx(5 * 1.0 * 1.0)
+    s = sizing(flow_bucket0_daily_net([2, -4, 6], size_median=0.5), 0.25)  # Q below it again: 0.25 / 0.5
+    assert s["V_ref"][0] == approx(5 * 4 * 0.5)
 
 
 # ---------------------------------------------------------------- selection
@@ -243,3 +250,34 @@ def test_run_design_smoke(design_run):
 def test_run_design_eth_only_sizing(tmp_path):
     rd = _load_script("run_design")
     assert rd.main("ETH", stages=["grid"], out=tmp_path) == 2
+
+
+def test_markouts_stage_two_fills(design_run, tmp_path, monkeypatch):  # leave-out on the sampled order only
+    import shutil
+
+    from optmm.markouts import lo_sampled
+
+    _, d, rd = design_run
+    root = d.parents[2]
+    shutil.copytree(root / "results", tmp_path / "results")
+    monkeypatch.setenv("VOLSURFACE_DATA", str(root / "store"))
+    dd = tmp_path / "results" / "design" / "BTC"
+    fz = json.loads((dd / "frozen.json").read_text())
+    keys = {fz[r] for r in rd.ROLES}
+    fills = pd.read_parquet(dd / "runs" / fz["chosen"] / "fills.parquet")
+    day0 = pd.to_datetime(fills["t_ms"], unit="ms", utc=True).dt.hour < 20
+    two = fills[day0].head(2).copy()
+    two["oid"] = [4006, 4242]
+    assert lo_sampled(4006) and not lo_sampled(4242)
+    for k in keys:
+        rd.runner._write_parquet(two, dd / "runs" / k / "fills.parquet")
+    rc = rd.main("BTC", smoke=True, days=("2025-11-28", "2025-11-30"), out=tmp_path / "results", processes=1,
+                 stages=["markouts"])
+    assert rc == 0
+    for k in keys:
+        m = pd.read_parquet(dd / "runs" / k / "markouts.parquet")
+        assert len(m) == 2 and m["lo_sampled"].tolist() == [True, False]
+        assert np.isfinite(m.loc[m.index[0], "mo_vol1"]) and np.isnan(m.loc[m.index[1], ["mo_th1", "mo_vol1"]]).all()
+        assert np.isfinite(m["mo_d5"]).all()
+        j = json.loads((dd / "runs" / k / "markouts.json").read_text())
+        assert j["n_fills"] == 2 and j["lo_sampled"] == 1

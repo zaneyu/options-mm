@@ -41,7 +41,8 @@ def _order(by: str):
 def by_bucket(fills: pd.DataFrame) -> pd.DataFrame:
     """Long form: one row per (``by``, ``level``) with ``n`` fills, ``qty``, and the USD sums of ``edge_ref``,
     ``edge_own`` and ``edge_mark`` (``our_side * qty * (fair - price) * S`` at the strategy's own fair and at the
-    mark-IV fair) and of every markout column (NaN where absent). Levels: moneyness from ``k`` (edges
+    mark-IV fair) and of every markout column (NaN where absent); ``n_lo`` counts the fills in the leave-out sample,
+    which alone carry the theta and vol markouts (NaN without a ``lo_sampled`` column). Levels: moneyness from ``k`` (edges
     ``MONEYNESS_EDGES``), tenor from ``bucket``, taker size decile of ``taker_total``, and the UTC hour of ``t_ms``."""
     f = fills
     sq = f["our_side"].to_numpy(float) * f["qty"].to_numpy(float)
@@ -49,6 +50,7 @@ def by_bucket(fills: pd.DataFrame) -> pd.DataFrame:
     vals = {"n": np.ones(len(f)), "qty": f["qty"].to_numpy(float), "edge_ref": f["edge_ref"].to_numpy(float),
             "edge_own": sq * (f["fair_own"].to_numpy(float) - px) * S,
             "edge_mark": sq * (f["fair_mark"].to_numpy(float) - px) * S}
+    vals["n_lo"] = f["lo_sampled"].to_numpy(float) if "lo_sampled" in f.columns else np.full(len(f), np.nan)
     for c in markouts.COLS:
         vals[c] = f[c].to_numpy(float) if c in f.columns else np.full(len(f), np.nan)
     v = pd.DataFrame(vals)
@@ -63,7 +65,7 @@ def by_bucket(fills: pd.DataFrame) -> pd.DataFrame:
         g = g.reindex([x for x in _order(by) if x in g.index])
         g["n"] = g["n"].fillna(0).astype(int)
         out.append(g.rename_axis("level").reset_index().assign(by=by))
-    cols = ["by", "level", "n", "qty", *EDGES, *markouts.COLS]
+    cols = ["by", "level", "n", "qty", *EDGES, "n_lo", *markouts.COLS]
     if not out:
         return pd.DataFrame(columns=cols)
     return pd.concat(out, ignore_index=True)[cols]

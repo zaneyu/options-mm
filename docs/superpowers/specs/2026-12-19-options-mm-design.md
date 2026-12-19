@@ -419,3 +419,24 @@ resting at `t`:
 - How the reference fit without the filled order's prints is computed
   (refit, or an exact leave-out on A's cached inputs).
 - Figure styling.
+
+## Design-period amendments (2026-12-19)
+
+Made after the Task 11 bench and its diagnosis, before the design grid ran and before the preregistration, on
+design-period data only (the bench months Dec 2024, Mar, Jun and Sep 2025; nothing from the holdout).
+
+- **A. No reference surface past the fitted range.** A's SSVI holds theta flat past the hour's last fitted expiry,
+  so sigma falls as 1/sqrt(T) there: Feb/Mar-25 expiries read about 20 vp low in 27-36% of the bench hours (median
+  19.7 vp jump when the last node flips). Now the `ssvi` fair is missing (not quoted) for an expiry strictly past
+  the hour fit's last fitted expiry, and the `mark` source's ssvi fallback is missing there too (`src_fair`
+  "none"). Marks, valuation, greeks and the markouts' reference sigma use flat-IV extrapolation instead: the last
+  fitted smile at the same standardised moneyness, sigma(k, T) = sigma_L(k sqrt(T_L / T)). Inside the range
+  nothing changes; A is not edited (the wrapper is `optmm.fits.ssvi_iv`).
+- **B. Sizing factor.** `V_ref` and `G_ref` scale by min(Q, m) / m (m = median taker size), not Q / m: a fill never
+  exceeds the taker's order, so a quote size above the median cannot scale capture up. The bench Dec-2024 run
+  used limits at <= 13% of V_ref (max |V_b| / V_ref 0.05 / 0.11 / 0.13, Gamma$ 0.06) and skew <= 0.13 vp (p90),
+  with Q = 1 against m = 0.2 inflating V_ref and G_ref fivefold; only `pos_lim` bound.
+- **C. Markouts sample.** Delta markouts stay on every fill. The leave-out theta and vol markouts are computed
+  only for fills whose taker order is in a fixed 5% sample, sha256(str(oid)) mod 20 == 0 (column `lo_sampled`,
+  NaN elsewhere), the same for every configuration. Leave-out refits cost about 1 s each, 6-50 h per
+  configuration on all fills.

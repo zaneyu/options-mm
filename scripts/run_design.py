@@ -216,8 +216,11 @@ class Run:
             out = fills.join(mo) if len(mo) else fills
             runner._write_parquet(out, self.d / "runs" / key / "markouts.parquet")
             n_tr = sum(r[1] for r in res)
-            _write_json(self.d / "runs" / key / "markouts.json", {"n_fills": len(fills), "truncated": n_tr})
-            log(f"markouts: {key}: {len(fills)} fills, {n_tr} truncated, {time.perf_counter() - t0:.0f} s")
+            n_lo = int(out["lo_sampled"].sum()) if "lo_sampled" in out.columns else 0
+            _write_json(self.d / "runs" / key / "markouts.json",
+                        {"n_fills": len(fills), "lo_sampled": n_lo, "truncated": n_tr})
+            log(f"markouts: {key}: {len(fills)} fills ({n_lo} in the leave-out sample), {n_tr} truncated, "
+                f"{time.perf_counter() - t0:.0f} s")
 
     def attribution(self):
         fz = self.frozen_keys()

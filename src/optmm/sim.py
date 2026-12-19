@@ -250,7 +250,7 @@ class _Day:
         if self.cfg.fair == "ssvi":
             sig_g = qi.sigma
         else:  # greeks always at the H_q SSVI fit, whatever the fair source
-            sig_g = fair._ssvi(o, self.dm, qi.t_q, o.expiry[o.inst], o.strike[o.inst])[0]
+            sig_g = fair._ssvi(o, self.dm, qi.t_q, o.expiry[o.inst], o.strike[o.inst], beyond="flat")[0]
         return qi, listed, sig_g
 
     # ---- reference marks

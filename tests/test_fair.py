@@ -137,3 +137,21 @@ def test_fair_never_reads_iv():  # the anti-goal pin: no `iv` name or "iv" key a
         strs = {n.value for n in ast.walk(tree) if isinstance(n, ast.Constant) and isinstance(n.value, str)}
         attrs = {n.attr for n in ast.walk(tree) if isinstance(n, ast.Attribute)}
         assert "iv" not in names and "iv" not in strs and "iv" not in attrs
+
+
+def test_no_ssvi_fair_past_the_last_fitted_expiry():  # design amendment A: not quoted, and no ssvi fallback for mark
+    e_b = synth.ts("2025-06-27 08:00")
+    name = synth.opt_name("BTC", e_b, 100_000.0, "C")
+    inside = synth.opt_name("BTC", synth.E0, 100_000.0, "C")
+    t = synth.to_ms("2025-03-03 10:30")
+    o = flow.build_orders(synth._prints([(name, "buy", t, "21", 0.05, 0.05, 100_000.0),
+                                         (inside, "buy", t + 1000, "22", 0.03, 0.03, 100_000.0)]))
+    dm = synth._flat_dm()
+    mb = fair.mark_book(synth._prints([]).astype({"timestamp": np.int64}), dm, names=o.names)
+    lst = np.ones(len(o.t_ms), bool)
+    for source in ("ssvi", "mark"):
+        q = quote_inputs(o, dm, mb, source, 1000, lst)
+        j = int(np.flatnonzero(np.array(o.names)[o.inst] == name)[0])
+        assert np.isnan(q.sigma[j]) and q.src_fair[j] == "none" and not q.fitted[j]
+        i = 1 - j
+        assert np.isfinite(q.sigma[i]) and q.src_fair[i] == ("ssvi" if source == "ssvi" else "mark_fallback")

@@ -94,34 +94,57 @@ def curve(fit: HourFit) -> Callable:
     return fit._curve
 
 
-def ssvi_iv(fit: HourFit, expiry, K) -> np.ndarray:
+def ssvi_iv(fit: HourFit, expiry, K, beyond: str = "flat") -> np.ndarray:
     """Sticky-strike SSVI IV: k = ln(K / F_H(e)), T_H = year_frac(e, H), sigma = sqrt(w(k, T_H) / T_H).
 
-    Unfitted expiries take A's ``theta_at`` interpolation. NaN without params, at T_H <= 0 or where w < 0.
+    Inside the fitted range (up to the hour's last fitted expiry e_L) this is A's surface, unfitted expiries taking
+    A's ``theta_at`` interpolation. Past e_L A holds theta flat, so sigma falls as 1/sqrt(T); instead:
 
-    Memoised on the fit per (expiry, strike array): the same inputs return the same (read-only) array, computed
-    exactly as on the first call."""
+    - ``beyond="flat"`` (marks, valuation, risk, markouts): flat-IV extrapolation, the last fitted smile at the same
+      standardised moneyness, sigma = sigma_L(k * sqrt(T_L / T_H)) with sigma_L(k) = sqrt(w(k, T_L) / T_L) and T_L
+      the fit's year fraction of e_L (design amendment A);
+    - ``beyond="nan"`` (the ``ssvi`` fair at quote time): NaN, so the expiry is not quoted.
+
+    NaN without params, at T_H <= 0 or where w < 0. Memoised on the fit per (expiry, strike array, beyond): the same
+    inputs return the same (read-only) array, computed exactly as on the first call."""
+    if beyond not in ("flat", "nan"):
+        raise ValueError(f"beyond must be 'flat' or 'nan', got {beyond!r}")
     K = np.atleast_1d(np.asarray(K, dtype=float))
-    key = (int(expiry) if isinstance(expiry, (int, np.integer)) else _expiry_ts(expiry).value, K.tobytes())
+    key = (int(expiry) if isinstance(expiry, (int, np.integer)) else _expiry_ts(expiry).value, K.tobytes(), beyond)
     if fit._iv is None:
         fit._iv = {}
     out = fit._iv.get(key)
     if out is None:
-        out = _ssvi_iv(fit, expiry, K)
+        out = _ssvi_iv(fit, expiry, K, beyond)
         out.flags.writeable = False
         fit._iv[key] = out
     return out
 
 
-def _ssvi_iv(fit: HourFit, expiry, K: np.ndarray) -> np.ndarray:
+def last_fitted(fit: HourFit):
+    """``(e_L, T_L)``: the fit's last fitted expiry and its year fraction at ``fit.at`` (None, None if none)."""
+    if not fit.T:
+        return None, None
+    e = max(fit.T, key=_expiry_ts)
+    return _expiry_ts(e), float(fit.T[e])
+
+
+def _ssvi_iv(fit: HourFit, expiry, K: np.ndarray, beyond: str) -> np.ndarray:
     e = _expiry_ts(expiry)
     T_H = year_frac(e, fit.at)
     if fit.params is None or not T_H > 0:
         return np.full(K.shape, np.nan)
     F = curve(fit)(e)[0]
+    e_L, T_L = last_fitted(fit)
+    T = T_H
     with np.errstate(divide="ignore", invalid="ignore"):
-        w = np.asarray(fit.params.w(np.log(K / F), T_H), dtype=float)
-        return np.where(w >= 0, np.sqrt(np.maximum(w, 0.0) / T_H), np.nan)
+        k = np.log(K / F)
+        if e_L is not None and e > e_L and T_L > 0:
+            if beyond == "nan":
+                return np.full(K.shape, np.nan)
+            k, T = k * np.sqrt(T_L / T_H), T_L
+        w = np.asarray(fit.params.w(k, T), dtype=float)
+        return np.where(w >= 0, np.sqrt(np.maximum(w, 0.0) / T), np.nan)
 
 
 def _drop(trades: pd.DataFrame, excl: frozenset) -> pd.DataFrame:

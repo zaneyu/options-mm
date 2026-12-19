@@ -16,12 +16,16 @@ A leave-out refit at H is needed only when the order's time t is in [H - 1h, H] 
 window) or in [D - 1d, D], D = H.normalize() (the day proxy and the parity at D); otherwise the normal fit is
 reused. For j = 1 that is always; for j = 2 only for a fill from 22:00 on (H_2 is then in the next day).
 Refits cost about 1 s each, so ``compute`` makes at most one per (H_j, order) and the cache is keyed the same way.
+With ``leaveout=True`` the theta and vol markouts are computed only for fills whose taker order is in the fixed 5%
+sample ``lo_sampled(oid)`` (design amendment C); the others get NaN there, and the column ``lo_sampled`` says which.
+The sample depends on the order id only, so every configuration shares it (and the (H, oid) refit cache).
 
 The fills frame needs: ``t_ms, oid, tids, our_side, qty, S, F, T, strike, expiry`` (ms or Timestamp),
 ``sigma_ref, delta_ref`` and the option kind in ``opt_kind`` ("C"/"P"; ``kind`` is read only if it holds "C"/"P",
 because ``Fill.kind`` is maker/crossed).
 """
 
+import hashlib
 import pickle
 from collections.abc import Callable
 from pathlib import Path
@@ -37,6 +41,14 @@ DAY_MS = 86_400_000
 HORIZONS = (1, 5, 60)
 HOURS = (1, 2)
 COLS = (*(f"mo_d{h}" for h in HORIZONS), *(f"mo_th{j}" for j in HOURS), *(f"mo_vol{j}" for j in HOURS))
+
+
+LO_SAMPLE_MOD = 20  # 1 in 20 taker orders: the 5% leave-out sample
+
+
+def lo_sampled(oid) -> bool:
+    """True if taker order ``oid`` is in the deterministic 5% leave-out sample."""
+    return int(hashlib.sha256(str(int(oid)).encode()).hexdigest(), 16) % LO_SAMPLE_MOD == 0
 
 
 def _signed(fills: pd.DataFrame) -> np.ndarray:
@@ -180,10 +192,13 @@ def compute(fills: pd.DataFrame, currency: str, cache, split: str, leaveout: boo
     The split end is ``lock.split_end(split)`` (the forward split ends at its last fill's day). Nothing is read past
     it: delta markouts there are NaN, theta/vol markouts need an H_j at or before ``floor_hour(end)``, and
     ``attrs["truncated"]`` counts the fills with any such NaN. ``leaveout=True`` takes sigma_LO from
-    ``leaveout_fit`` (a refit without the order's prints, at most one per (H_j, order)); ``False`` uses the normal
-    ``hour_fit``."""
+    ``leaveout_fit`` (a refit without the order's prints, at most one per (H_j, order)) for the sampled orders only
+    and adds the boolean column ``lo_sampled`` (theta and vol markouts NaN where False); ``False`` uses the normal
+    ``hour_fit`` for every fill."""
     cols = pd.DataFrame(np.nan, index=fills.index, columns=list(COLS))
     if fills.empty:
+        if leaveout:
+            cols["lo_sampled"] = np.zeros(0, bool)
         cols.attrs["truncated"] = 0
         return cols
     t = fills["t_ms"].to_numpy(np.int64)
@@ -202,8 +217,21 @@ def compute(fills: pd.DataFrame, currency: str, cache, split: str, leaveout: boo
             memo[key] = leaveout_fit(currency, H, row.oid, row.tids, row.t_ms, cache)
         return memo[key]
 
-    tv, tr_t = _theta_vol(fills, fit_at, market.floor_hour(end_ms))
+    if leaveout:
+        samp = np.array([lo_sampled(x) for x in fills["oid"]], dtype=bool)
+        tv, tr_t = _theta_vol(fills[samp], fit_at, market.floor_hour(end_ms))
+        for k, v in tv.items():
+            full = np.full(len(fills), np.nan)
+            full[samp] = v
+            tv[k] = full
+        tr = np.zeros(len(fills), bool)
+        tr[samp] = tr_t
+        tr_t = tr
+    else:
+        tv, tr_t = _theta_vol(fills, fit_at, market.floor_hour(end_ms))
     for k, v in {**d, **tv}.items():
         cols[k] = v
+    if leaveout:
+        cols["lo_sampled"] = samp
     cols.attrs["truncated"] = int((tr_d | tr_t).sum())
     return cols

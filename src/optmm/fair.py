@@ -1,7 +1,8 @@
 """Fair IV at quote time from two sources, using only data time-stamped at or before t_q = t - L.
 
 - ``ssvi``: the strict H_q = floor_hour(t_q) fit, read sticky-strike (``fits.ssvi_iv``). No fit with params at H_q
-  pauses ssvi quoting for that hour (``src_fair`` "none").
+  pauses ssvi quoting for that hour (``src_fair`` "none"), and so does an expiry past the fit's last fitted expiry
+  (design amendment A: A's flat-theta extrapolation there is not a fair value).
 - ``mark``: the IV inverted from the ``mark_price`` of the instrument's last print at or before t_q, at most 60 min
   old, inverted on the OTM leg at B's own forward at that print's time (``market.forwards``), held sticky-strike.
   A missing, old or non-invertible mark falls back to ``ssvi`` (``mark_fallback``).
@@ -91,7 +92,9 @@ class QuoteInputs:
     src_und: np.ndarray
 
 
-def _ssvi(orders, dm, t_q, e, K) -> tuple[np.ndarray, np.ndarray]:
+def _ssvi(orders, dm, t_q, e, K, beyond: str = "nan") -> tuple[np.ndarray, np.ndarray]:
+    """SSVI sigma at the strict H_q fit and the fitted flag. ``beyond="nan"`` (the fair): no sigma past the fit's last
+    fitted expiry; ``"flat"`` (greeks): the flat-IV extrapolation of ``fits.ssvi_iv``."""
     sig = np.full(len(t_q), np.nan)
     fitted = np.zeros(len(t_q), bool)
     H = t_q // market.HOUR_MS * market.HOUR_MS
@@ -103,7 +106,7 @@ def _ssvi(orders, dm, t_q, e, K) -> tuple[np.ndarray, np.ndarray]:
         fitted[m] = np.isin(e[m], [int(x.value // 1_000_000) for x in fit.T])
         for ex in np.unique(e[m]):
             mm = m & (e == ex)
-            sig[mm] = fits.ssvi_iv(fit, int(ex), K[mm])
+            sig[mm] = fits.ssvi_iv(fit, int(ex), K[mm], beyond=beyond)
     return sig, fitted
 
 

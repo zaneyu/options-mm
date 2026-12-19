@@ -10,14 +10,15 @@ from volsurface.ledger import option_usd, year_frac
 import synth
 from optmm import fits
 from optmm.fits import hour_fit, ssvi_iv
-from optmm.markouts import COLS, compute, delta, leaveout_fit, theta_vol
+from optmm.markouts import COLS, compute, delta, leaveout_fit, lo_sampled, theta_vol
 from synth import fills_df, to_ms, ts
 
 F0, S0, K0, T0 = 101_000.0, 100_000.0, 100_000.0, to_ms("2025-03-03 10:30")
 E = synth.E0
 E_MS = to_ms(E)
 H1, H2 = ts("2025-03-03 11:00"), ts("2025-03-03 12:00")
-OID = 4242
+OID = 4006  # in the 5% leave-out sample (sha256("4006") % 20 == 0); 4242 is not
+OUT = 4242
 
 
 def ms(s):
@@ -208,3 +209,28 @@ def test_pickle_roundtrip_of_leaveout_fit(two_days, tmp_path):
     a = leaveout_fit("BTC", H1, OID, ("1",), T0, tmp_path)
     b = pickle.loads((tmp_path / "leaveout" / f"20250303T11_{OID}.pkl").read_bytes())
     assert a.params == b.params
+
+
+# ---------------------------------------------------------------- design amendment C: the 5% leave-out sample
+
+def test_lo_sample_is_the_fixed_hash_of_the_order_id():
+    import hashlib
+
+    ids = range(100_000, 104_000)
+    want = [int(hashlib.sha256(str(o).encode()).hexdigest(), 16) % 20 == 0 for o in ids]
+    assert [lo_sampled(o) for o in ids] == want and [lo_sampled(np.int64(o)) for o in ids] == want
+    assert 0.04 < np.mean(want) < 0.06
+    assert lo_sampled(OID) and not lo_sampled(OUT)
+
+
+def test_non_sampled_fill_has_nan_leaveout_columns(two_days, tmp_path):
+    f = pd.concat([one_fill(T0, oid=OID), one_fill(T0 + 60_000, oid=OUT)], ignore_index=True)
+    m = compute(f, "BTC", tmp_path, "design", leaveout=True)
+    assert m["lo_sampled"].tolist() == [True, False]
+    lo = ["mo_th1", "mo_th2", "mo_vol1", "mo_vol2"]
+    assert np.isfinite(m.loc[0, lo].to_numpy(float)).all() and np.isnan(m.loc[1, lo].to_numpy(float)).all()
+    assert np.isfinite(m[["mo_d1", "mo_d5", "mo_d60"]].to_numpy(float)).all()  # delta markouts on every fill
+    assert sorted(p.name for p in (tmp_path / "leaveout").glob("*.pkl")) == [f"20250303T11_{OID}.pkl"]
+    m0 = compute(f, "BTC", tmp_path, "design", leaveout=False)  # no sample without leave-out
+    assert "lo_sampled" not in m0.columns and np.isfinite(m0[lo].to_numpy(float)).all()
+    assert m0.loc[0, "mo_th1"] == approx(m.loc[0, "mo_th1"])
