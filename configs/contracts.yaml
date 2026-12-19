@@ -1,0 +1,28 @@
+# Option contract specs, checked 2026-12-19 via public/get_instrument (BTC-29JAN27-100000-C, ETH-29JAN27-1500-C):
+#   tick_size 0.0001, tick_size_steps [{above_price: 0.005, tick_size: 0.0005}], maker = taker commission 0.0003.
+# tick_steps are (above_price, tick_size) ascending; the first step starts at 0. A's contracts.yaml is flat 0.0001.
+# Tick-grid history check on design-period prints (2024-12-01..2025-11-30, A's store, run on remote-box 2026-12-19):
+#   non-block prints with price > 0.005 that are off the 0.0005 grid.
+#   All off-grid prints are combo legs (combo_id set); non-combo prints are on the grid in every month, so the
+#   0.0005 step held throughout the design period for the flow B replays (combos are excluded from the primary run)
+#   and tick_steps stays undated.
+BTC:
+  options:
+    tick_steps: [[0.0, 0.0001], [0.005, 0.0005]]
+    tick_grid_check:
+      nonblock_above_0_005: 3149284
+      off_grid: 30206
+      off_grid_share: 0.009591          # incl. combo legs
+      nocombo_above_0_005: 3111731
+      nocombo_off_grid: 0
+      nocombo_off_grid_share: 0.0
+ETH:
+  options:
+    tick_steps: [[0.0, 0.0001], [0.005, 0.0005]]
+    tick_grid_check:
+      nonblock_above_0_005: 2273256
+      off_grid: 13004
+      off_grid_share: 0.005720          # incl. combo legs
+      nocombo_above_0_005: 2257053
+      nocombo_off_grid: 0
+      nocombo_off_grid_share: 0.0

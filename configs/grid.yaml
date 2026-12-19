@@ -1,0 +1,34 @@
+# Primary run, grid, sensitivity rows, scope and freshness. Vol points are in absolute vol (1 point = 0.01).
+primary:
+  currency: BTC
+  L_s: 1
+  q: 0.5
+  crossed_sides: trade
+  combos: excluded
+Q:                       # quote size per side and hedge-band base Q_total, in underlying coin
+  BTC: 1
+  ETH: 10
+grid:                    # 3 x 3 x 3 x 2 = 54 configurations
+  fair: [ssvi, mark]
+  h_vol_points: [1, 2, 4]
+  kappa_vol_points: [0, 1, 3]
+  b: [0.5, 1, 2]
+sensitivity:             # one row each, around the chosen configuration
+  - {name: q0, q: 0}
+  - {name: q1, q: 1}
+  - {name: L5, L_s: 5}
+  - {name: L60, L_s: 60}
+  - {name: combos_included, combos: included}
+  - {name: crossed_withdrawn, crossed_sides: withdrawn}
+  - {name: liquidation, liquidation_at: "sigma_ref -/+ h"}
+  - {name: eth, currency: ETH}
+scope:
+  T_min_days: 2          # closed: T >= 2 d
+  T_max_days: 120
+  max_abs_log_moneyness: 0.35
+  buckets_days: [[0, 7], [7, 30], [30, 120]]   # (0, 7], (7, 30], (30, 120]
+freshness:
+  lookback_days: 7       # a non-block print in [t - L - 7 d, t - L]
+  index_print_max_age_s: 60   # else perp
+  stale_after_s: 300     # no print and no candle
+  mark_max_age_min: 60

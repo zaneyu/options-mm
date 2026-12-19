@@ -1,0 +1,26 @@
+# Option MAKER fee, Standard tier (no VIP discount), BTC/ETH inverse options. A's fees.yaml covers the taker side.
+# Rates are fractions of the underlying per contract. Pick the last entry with effective_from <= date.
+# Verified 2026-12-19 with the local firecrawl scrape of:
+#   - https://support.deribit.com/hc/en-us/articles/25944746248989-Fees (live): Standard options 3 / 3 bps
+#     (maker / taker), cap 12.5% of premium. The 0 bps maker fee announced there from 2026-11-10 applies to USDC
+#     linear daily options only; "inverse-margined options are not affected". B quotes inverse options only.
+#   - Wayback 2025-11-14 (20251114154216): "0.03% of the underlying (0.0003 BTC) ... capped at 12.5%" for both
+#     Maker Fee and Taker Fee columns, BTC and ETH; "Standard 3 / 3" in the upcoming-tiers table.
+#   - Wayback 2025-04-15 (20250415041842): BTC and ETH options, maker and taker both 0.03% / 0.0003, capped 12.5%.
+#   Not re-scraped: the 2025-04-30, 07-14, 09-06 snapshots A lists (rate limited); A found no change across them.
+# get_instrument (2026-12-19, BTC-29JAN27-100000-C and ETH-29JAN27-1500-C): maker_commission = taker_commission
+#   = 0.0003.
+# The rate before 2025-04-15 (Dec 2024 - Apr 2025) is NOT confirmed by any archived page; it is carried back from the
+#   earliest snapshot, as A does. confirmed_from records the earliest date with direct evidence.
+- effective_from: 2024-12-01
+  confirmed_from: 2025-04-15
+  option_maker: 0.0003
+  option_cap: 0.125
+  source_url: https://web.archive.org/web/20250415041842/https://support.deribit.com/hc/en-us/articles/25944746248989-Fees
+  checked: 2026-12-19
+- effective_from: 2026-10-22
+  confirmed_from: 2026-12-19
+  option_maker: 0.0003
+  option_cap: 0.125
+  source_url: https://support.deribit.com/hc/en-us/articles/25944746248989-Fees
+  checked: 2026-12-19
