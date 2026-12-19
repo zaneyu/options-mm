@@ -105,6 +105,27 @@ def test_refuses_locked_and_unregistered(b_locked, tmp_path, monkeypatch):
     assert not (tmp_path / "out").exists()
 
 
+def test_refuses_empty_books_and_unsimulated(b_unlocked, tmp_path, monkeypatch):
+    """simulate refuses with no recorded snapshot in range; validate refuses without simulate's record or when the
+    record is another configuration's. Neither writes anything."""
+    th = _load_script_from_tests("test_holdout")
+    out = tmp_path / "results"
+    th.write_design_outputs(out, {**th.FROZEN, "inference": th.INFERENCE})
+    monkeypatch.setenv("OPTMM_DATA", str(tmp_path / "data"))
+    monkeypatch.setattr(books, "BOOKS_ROOT", tmp_path / "vsd")
+    monkeypatch.setattr(run_forward, "_yesterday", lambda: ts("2026-12-20"))
+    write_books_gz(tmp_path / "vsd", "BTC", "2026-12-21", n_snapshots=2)  # after the range
+    assert run_forward.main("BTC", stages=["download", "simulate"], out=out) == 1
+    assert run_forward.main("BTC", stages=["validate"], out=out) == 1
+    assert sorted(p.name for p in out.iterdir()) == ["design"]
+    d = out / "forward" / "BTC"
+    d.mkdir(parents=True)
+    (d / "simulate.json").write_text(json.dumps({"key": th.FROZEN["other_source"], "first": "2026-12-01",
+                                                 "last": "2026-12-20", "n": 20}))
+    assert run_forward.main("BTC", stages=["validate"], out=out) == 1
+    assert sorted(p.name for p in d.iterdir()) == ["simulate.json"]
+
+
 # ---------------------------------------------------------------- measures
 
 def test_beat_share():  # buy beats if price > best bid, sell beats if price < best ask
@@ -147,6 +168,21 @@ def test_load_books_truncated_tail(b_unlocked, tmp_path):
     assert list(df.columns) == ["ts", "instrument_name", "bid_price", "ask_price", "mark_price", "mark_iv",
                                 "underlying_price"]
     assert df["bid_price"].isna().sum() == 2  # a null bid is a missing side
+    assert df.attrs["gaps"] == [{"day": "2026-12-19", "n": 2, "expected": 288, "gzip_error": "tail", "file": True}]
+
+
+def test_load_books_gaps(b_unlocked, tmp_path):
+    """A corrupt member mid-file stops the read there ("mid"); a missing day file and a partial range are counted."""
+    f = write_books_gz(tmp_path, "BTC", "2026-12-19", n_snapshots=1)
+    good = f.read_bytes()
+    write_books_gz(tmp_path / "b", "BTC", "2026-12-19", n_snapshots=2)
+    f.write_bytes(good + b"not a gzip member" + (tmp_path / "b" / f.relative_to(tmp_path)).read_bytes())
+    df = load_books("BTC", ts("2026-12-19 12:00"), ts("2026-12-20 23:59:59"), root=tmp_path)
+    assert df.empty  # the one good snapshot (00:00) is before the range
+    assert df.attrs["days"] == [{"day": "2026-12-19", "n": 0, "expected": 144, "gzip_error": "mid", "file": True},
+                                {"day": "2026-12-20", "n": 0, "expected": 288, "gzip_error": None, "file": False}]
+    df = load_books("BTC", ts("2026-12-19"), ts("2026-12-19 23:59:59"), root=tmp_path)
+    assert df.ts.nunique() == 1 and df.attrs["gaps"][0]["gzip_error"] == "mid"
 
 
 def test_books_locked(b_locked, tmp_path):
@@ -175,7 +211,7 @@ def test_simulate_validate_synthetic(b_unlocked, tmp_path, monkeypatch):
     with probes at the recorded snapshot times, and validate writes the labelled summary; nothing else is touched."""
     th = _load_script_from_tests("test_holdout")
     data, out = tmp_path / "data", tmp_path / "results"
-    synth.write_store(data, "BTC", "2026-11-30", "2026-12-01")
+    st = synth.write_store(data, "BTC", "2026-11-30", "2026-12-01")
     th.write_design_outputs(out, {**th.FROZEN, "inference": th.INFERENCE})
     monkeypatch.setenv("OPTMM_DATA", str(data))
     monkeypatch.delenv("VOLSURFACE_DATA", raising=False)
@@ -184,13 +220,22 @@ def test_simulate_validate_synthetic(b_unlocked, tmp_path, monkeypatch):
     monkeypatch.setattr(books, "BOOKS_ROOT", tmp_path / "vsd")
     f = tmp_path / "vsd" / "forward" / "books" / "BTC" / "2026-12-01.jsonl.gz"
     f.parent.mkdir(parents=True)
-    names = [synth.opt_name("BTC", E, K, kind) for E in (ts("2026-12-11 08:00"), ts("2026-12-25 08:00"))
-             for K in (90_000.0, 100_000.0, 110_000.0) for kind in ("C", "P")]
-    for h in range(24):
-        opts = [{"instrument_name": n, "bid_price": 0.001, "ask_price": 0.5, "mark_price": 0.01, "mark_iv": 60.0,
-                 "underlying_price": 1e5} for n in names]
+    tr = pd.concat(pd.read_parquet(p) for p in data.rglob("trades/BTC/option/2026-12-01.parquet"))
+    inst = tr.drop_duplicates("instrument_name")[["instrument_name", "expiry", "strike", "opt_kind"]]
+    for h in range(24):  # hourly snapshots, the book 20% either side of PLANTED's price at the hour's forward
+        t = to_ms("2026-12-01") + h * 3_600_000
+        S = float(st["spot"].loc[t])
+        opts = []
+        for r in inst.itertuples():
+            T = (to_ms(r.expiry) - t) / synth.YEAR_MS
+            if T <= 0:
+                continue
+            F = S * np.exp(synth.BASIS * T)
+            p = float(black76.price_coin(F, r.strike, T, float(planted_iv(F, r.strike, T)), r.opt_kind))
+            opts.append({"instrument_name": r.instrument_name, "bid_price": 0.8 * p, "ask_price": 1.2 * p,
+                         "mark_price": p, "mark_iv": 60.0, "underlying_price": S})
         with gzip.open(f, "ab") as g:
-            g.write(json.dumps({"ts": to_ms("2026-12-01") + h * 3_600_000, "options": opts}).encode() + b"\n")
+            g.write(json.dumps({"ts": t, "options": opts}).encode() + b"\n")
     assert run_forward.main("BTC", stages=["simulate", "validate"], out=out, processes=1) == 0
     assert "VOLSURFACE_DATA" not in os.environ
     d = out / "forward" / "BTC"
@@ -199,8 +244,21 @@ def test_simulate_validate_synthetic(b_unlocked, tmp_path, monkeypatch):
     assert s["days"] == {"first": "2026-12-01", "last": "2026-12-01", "n": 1} and s["n_snapshots"] == 24
     pr = pd.read_parquet(d / "runs" / th.FROZEN["chosen"] / "probes.parquet")
     assert len(pr) and set(pr["ts"] % 3_600_000) == {0}
-    assert s["inside"]["probes"] == len(pr) and s["inside"]["pooled"]["n"] > 0  # a wide book: quotes sit inside
+    assert s["inside"]["probes"] == len(pr) and s["inside"]["pooled"]["inside"] > 0  # a wide book: quotes inside
     v = pd.read_csv(d / "validation.csv")
     assert {"beat_share", "share_inside", "fill_rate_inside", "missed_flow_upper", "mid_minus_ssvi_vp"} <= set(
         v["metric"])
+    mid = v[(v["metric"] == "mid_minus_ssvi_vp") & (v["group"] == "all")].iloc[0]
+    assert mid["n"] > 0 and abs(mid["value"]) < 1.0  # mid at PLANTED's price: the offset is small
+    assert s["books"]["gaps"] == [{"day": "2026-12-01", "n": 24, "expected": 288, "gzip_error": None, "file": True}]
+    assert "fetches the books a few seconds later" in s["fetch_lag_note"]
     assert sorted(p.name for p in (out / "cache").iterdir()) == ["forward"] and not (out / "holdout").exists()
+    rec = json.loads((d / "simulate.json").read_text())
+    assert (rec["key"], rec["first"], rec["last"], rec["n"], rec["n_probe_times"]) == (
+        th.FROZEN["chosen"], "2026-12-01", "2026-12-01", 1, 24)
+    # validate alone takes simulate's range, not a fresh "yesterday"; a record its run does not match is refused
+    monkeypatch.setattr(run_forward, "_yesterday", lambda: ts("2026-12-05"))
+    assert run_forward.main("BTC", stages=["validate"], out=out) == 0
+    assert json.loads((d / "summary.json").read_text())["days"]["last"] == "2026-12-01"
+    (d / "simulate.json").write_text(json.dumps({**rec, "last": "2026-12-02", "n": 2}))
+    assert run_forward.main("BTC", stages=["validate"], out=out) == 1

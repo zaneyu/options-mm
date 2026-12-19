@@ -16,11 +16,18 @@ The checks (a sanity check of the fill rule, not a calibration):
 - ``missed_flow_upper``: share inside x (1 - fill rate given inside), an upper bound on the missed flow;
 - ``mid_offset``: the recorded mid's IV minus the ssvi reference IV, in vol points, by expiry bucket.
 
+**Fetch lag.** The recorder floors ``ts`` to the 5-minute boundary and fetches the books a few seconds after it
+(BTC first, then ETH), so a snapshot stamped ``ts`` shows the book of a moment slightly later than ``ts``: an event in
+those seconds is compared with a book fetched just after it. Negligible for a sanity check; not corrected.
+
+**Gaps.** ``load_books`` counts the snapshots it read per day against the expected 288 (fewer on a day the range cuts)
+and records the short days, and the days a gzip error cut (``"mid"``: a corrupt member inside the file, read stops
+there; ``"tail"``: a truncated last member, normal while the recorder appends), in ``attrs["days"]`` / ``attrs["gaps"]``.
+
 A book side that is null or non-positive is missing. A snapshot older than ``MAX_AGE_MS`` (one recorder period)
 is not used: an event without a fresh snapshot is left out of the share it would enter.
 """
 
-import gzip
 import json
 import zlib
 from pathlib import Path
@@ -40,32 +47,55 @@ COLS = ["ts", "instrument_name", "bid_price", "ask_price", "mark_price", "mark_i
 NUM = COLS[2:]
 
 
-def _lines(f: Path) -> list[str]:
-    """Complete lines of a gzip file the recorder may be appending to: a truncated last member ends the read."""
-    out = []
-    try:
-        with gzip.open(f, "rt") as g:
-            for ln in g:
-                out.append(ln)
-    except (EOFError, gzip.BadGzipFile, zlib.error):
-        pass
-    return [ln for ln in out if ln.endswith("\n")]
+def _lines(f: Path) -> tuple[list[str], str | None]:
+    """Complete lines of a gzip file of concatenated members (the recorder appends one per snapshot), and how a gzip
+    error cut it: None, ``"tail"`` (the last member is truncated: a file being appended) or ``"mid"`` (a corrupt
+    member; nothing after it is read)."""
+    data, out, err = Path(f).read_bytes(), [], None
+    while data:
+        d = zlib.decompressobj(31)
+        try:
+            chunk = d.decompress(data)
+        except zlib.error:
+            err = "mid"
+            break
+        if not d.eof:
+            err = "tail"
+            break
+        out.append(chunk)
+        data = d.unused_data
+    text = b"".join(out).decode("utf-8", errors="replace")
+    return [ln for ln in text.splitlines(keepends=True) if ln.endswith("\n")], err
+
+
+def _expected(lo_ms: int, hi_ms: int) -> int:
+    """Recorder boundaries (multiples of ``PERIOD_MS``) in [lo_ms, hi_ms]."""
+    return max(0, hi_ms // PERIOD_MS - -(-lo_ms // PERIOD_MS) + 1)
 
 
 def load_books(currency: str, start, end, root=BOOKS_ROOT) -> pd.DataFrame:
     """The option rows of every snapshot with ``ts`` (ms) in [start, end], lock-checked per day before it is read.
 
     Columns ``COLS``; prices as recorded (coin), null sides and fields as NaN. Missing day files are skipped, as is a
-    line that does not parse (the tail of a file being appended)."""
+    line that does not parse (the tail of a file being appended). ``attrs["days"]``: per day, ``n`` snapshots read
+    in range, ``expected`` (288 on a whole day), ``gzip_error`` (None, "tail", "mid") and ``file`` (exists);
+    ``attrs["gaps"]``: the days with ``n < expected`` or a gzip error."""
     s, e = fits._utc(start), fits._utc(end)
     s_ms, e_ms = int(s.value // 1_000_000), int(e.value // 1_000_000)
-    frames = []
+    frames, days = [], []
     for day in pd.date_range(s.normalize(), e.normalize(), freq="D"):
         lock.check(day, day + pd.Timedelta(days=1, milliseconds=-1))
+        d0 = int(day.value // 1_000_000)
+        rec = {"day": str(day.date()), "n": 0, "expected": _expected(max(d0, s_ms), min(d0 + 86_400_000 - 1, e_ms)),
+               "gzip_error": None, "file": False}
+        days.append(rec)
         f = Path(root) / "forward" / "books" / currency.upper() / f"{day.date()}.jsonl.gz"
         if not f.is_file():
             continue
-        for ln in _lines(f):
+        rec["file"] = True
+        lines, rec["gzip_error"] = _lines(f)
+        seen = set()
+        for ln in lines:
             try:
                 snap = json.loads(ln)
             except ValueError:
@@ -73,15 +103,21 @@ def load_books(currency: str, start, end, root=BOOKS_ROOT) -> pd.DataFrame:
             t = int(snap["ts"])
             if not s_ms <= t <= e_ms or not snap.get("options"):
                 continue
+            seen.add(t)
             o = pd.DataFrame(snap["options"]).reindex(columns=COLS[1:])
             frames.append(o.assign(ts=t))
+        rec["n"] = len(seen)
     if not frames:
-        return pd.DataFrame({c: pd.Series(dtype=np.int64 if c == "ts" else object if c == "instrument_name"
-                                          else float) for c in COLS})
-    df = pd.concat(frames, ignore_index=True)[COLS]
-    df[NUM] = df[NUM].apply(pd.to_numeric, errors="coerce").astype(float)
-    df["ts"] = df["ts"].astype(np.int64)
-    return df.sort_values(["ts", "instrument_name"], kind="stable", ignore_index=True)
+        df = pd.DataFrame({c: pd.Series(dtype=np.int64 if c == "ts" else object if c == "instrument_name"
+                                        else float) for c in COLS})
+    else:
+        df = pd.concat(frames, ignore_index=True)[COLS]
+        df[NUM] = df[NUM].apply(pd.to_numeric, errors="coerce").astype(float)
+        df["ts"] = df["ts"].astype(np.int64)
+        df = df.sort_values(["ts", "instrument_name"], kind="stable", ignore_index=True)
+    df.attrs["days"] = days
+    df.attrs["gaps"] = [r for r in days if r["n"] < r["expected"] or r["gzip_error"]]
+    return df
 
 
 def _best(books: pd.DataFrame) -> pd.DataFrame:

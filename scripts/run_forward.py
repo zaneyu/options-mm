@@ -7,6 +7,8 @@ feeds back into one.
 **Gate** (``main`` returns 1 and writes nothing): every stage needs B's ``HOLDOUT_UNLOCK``; ``simulate`` and
 ``validate`` also need ``run_holdout.refusal`` to pass (frozen.json's sha256 equal to PREREGISTRATION.md's line,
 sizing.csv the one frozen.json records, the frozen roles), since they run the frozen chosen configuration.
+``simulate`` refuses when no book snapshot is recorded in its range. ``validate`` without ``simulate`` refuses
+unless ``simulate.json`` exists, names the chosen configuration and matches its run's daily rows.
 
 Stages, in this order:
 
@@ -15,9 +17,11 @@ Stages, in this order:
   ``~/options-mm-data``) -> ``download.json``;
 - ``simulate``: with ``VOLSURFACE_DATA=$OPTMM_DATA``, the frozen chosen configuration (design sizing) from
   2026-12-01 to yesterday (the forward split ends there: that day is terminal and closes with its 23:00 fit),
-  with probes at every recorded snapshot time from 2026-12-19 -> ``runs/{key}/`` (fills, probes, ...);
-- ``validate``: ``books`` checks of those fills and probes against the recorded books, and the mid-vs-ssvi offset
-  on the hourly snapshots -> ``validation.csv`` and ``summary.json``.
+  with probes at every recorded snapshot time from 2026-12-19 -> ``runs/{key}/`` (fills, probes, ...) and
+  ``simulate.json`` (the configuration, its day range, the probe times and the books' gap days);
+- ``validate``: over simulate's recorded day range (never a fresh "yesterday"), ``books`` checks of those fills and
+  probes against the recorded books, and the mid-vs-ssvi offset on the hourly snapshots -> ``validation.csv`` and
+  ``summary.json`` (with the books' short or gzip-cut days, and the recorder's fetch-lag note).
 """
 
 import argparse
@@ -53,6 +57,9 @@ SPLIT = "forward"
 DOWNLOAD_START = pd.Timestamp("2026-11-23", tz="UTC")
 LABEL = "a sanity check, not a calibration"
 HOUR_MS = 3_600_000
+SIM_RECORD = "simulate.json"
+FETCH_LAG_NOTE = ("the recorder floors ts to the 5-minute boundary and fetches the books a few seconds later, so a "
+                  "snapshot shows the book slightly after its ts; not corrected")
 
 
 def _yesterday() -> pd.Timestamp:
@@ -85,6 +92,41 @@ class Run:
         self.days = lock.days(SPLIT, last=self.last)
         self.cache = config.cache_dir(self.root, SPLIT, CUR)
         self.data = _data_root()
+        self._books = None
+
+    def chosen_key(self) -> str:
+        return json.loads((self.root / "design" / CUR / "frozen.json").read_text())["chosen"]
+
+    def sim_problem(self) -> str | None:
+        """Why validate may not use simulate's recorded output (``SIM_RECORD``), or None: it must exist, be the
+        chosen configuration's, and its run's daily rows must cover exactly the recorded days."""
+        f = self.d / SIM_RECORD
+        if not f.is_file():
+            return f"no {f}: run the simulate stage first"
+        r = json.loads(f.read_text())
+        key = self.chosen_key()
+        if r.get("key") != key:
+            return f"{SIM_RECORD} is for {r.get('key')}, not the chosen {key}"
+        run = self.d / "runs" / key
+        missing = [n for n in ("daily.parquet", "fills.parquet", "probes.parquet") if not (run / n).is_file()]
+        if missing:
+            return f"simulate's run {run} lacks {missing}"
+        want = [str(d.date()) for d in lock.days(SPLIT, last=pd.Timestamp(r["last"], tz="UTC"))]
+        have = sorted(pd.to_datetime(pd.read_parquet(run / "daily.parquet", columns=["day"])["day"], utc=True)
+                      .dt.strftime("%Y-%m-%d").unique())
+        if [r["first"], r["n"]] != [want[0], len(want)] or have != want:
+            return (f"simulate's daily rows ({have[:1]}..{have[-1:]}, {len(have)} days) do not match its record "
+                    f"({r['first']}..{r['last']}, {r['n']} days)")
+        return None
+
+    def use_record(self) -> None:
+        """Validate's day range: simulate's recorded last day, never a fresh ``_yesterday()``."""
+        why = self.sim_problem()
+        if why:
+            raise RuntimeError(why)
+        self.last = pd.Timestamp(json.loads((self.d / SIM_RECORD).read_text())["last"], tz="UTC")
+        self.days = lock.days(SPLIT, last=self.last)
+        self._books = None
 
     def frozen(self):
         """The chosen configuration and its QuoteCfg (design sizing; the cache pinned to it)."""
@@ -95,7 +137,10 @@ class Run:
         return cfg, _design._qcfg_of(_design.read_sizing(csv))(cfg)
 
     def books(self) -> pd.DataFrame:
-        return books.load_books(CUR, lock.RECORDER_START, lock.split_end(SPLIT, last=self.last), root=books.BOOKS_ROOT)
+        if self._books is None:
+            self._books = books.load_books(CUR, lock.RECORDER_START, lock.split_end(SPLIT, last=self.last),
+                                           root=books.BOOKS_ROOT)
+        return self._books
 
     # -- stages
 
@@ -112,14 +157,21 @@ class Run:
 
     def simulate(self):
         cfg, qc = self.frozen()
-        probes = sorted(int(t) for t in self.books()["ts"].unique())
+        bk = self.books()
+        probes = sorted(int(t) for t in bk["ts"].unique())
+        if not probes:  # main refuses before any stage runs; this guards a direct call
+            raise RuntimeError("no recorded book snapshots in range")
         with _store(self.data):
             runner.prepare(CUR, self.days, self.cache, self.processes, SPLIT)
             runner.run_config(cfg, qc, self.days, self.cache, self.d, None, probes=probes)
+        _write_json(self.d / SIM_RECORD, {"key": cfg.key, "first": str(self.days[0].date()),
+                                          "last": str(self.days[-1].date()), "n": len(self.days),
+                                          "n_probe_times": len(probes), "book_gaps": bk.attrs["gaps"]})
         log(f"simulate: {cfg.key}, {len(self.days)} days ({self.days[0].date()} .. {self.days[-1].date()}), "
             f"{len(probes)} probe times")
 
     def validate(self):
+        self.use_record()
         cfg, _ = self.frozen()
         run = self.d / "runs" / cfg.key
         fills = pd.read_parquet(run / "fills.parquet")
@@ -161,6 +213,9 @@ class Run:
              "fill_rate_inside": {"value": rate, "window_ms": books.PERIOD_MS, "n": sc["pooled"]["inside"]},
              "missed_flow_upper": missed, "mid_offset": mo.to_dict(orient="records"),
              "mid_offset_note": "mid IV - ssvi IV, vol points, hourly snapshots; A's surface sits ~1.3 vp above DVOL",
+             "fetch_lag_note": FETCH_LAG_NOTE,
+             "books": {"days": len(bk.attrs["days"]), "expected_per_day": 86_400_000 // books.PERIOD_MS,
+                       "gaps": bk.attrs["gaps"]},
              "prereg_frozen_sha256": _holdout._sha256(self.root / "design" / CUR / "frozen.json"),
              "code_sha256": config.code_sha256()}
         _write_json(self.d / "summary.json", s)
@@ -186,6 +241,15 @@ def main(currency="BTC", stages=None, out=None, clear_cache=False, processes=Non
         print(f"refused: {why}", file=sys.stderr)
         return 1
     run = Run(root, 4 if processes is None else int(processes))
+    if "simulate" in want and run.books().empty:
+        why = f"no recorded book snapshots for {CUR} from {lock.RECORDER_START.date()} to {run.last.date()}"
+    elif "validate" in want and "simulate" not in want:
+        why = run.sim_problem()
+    if why:
+        print(f"refused: {why}", file=sys.stderr)
+        return 1
+    if "validate" in want and "simulate" not in want:
+        run.use_record()
     if clear_cache:
         runner.check_manifest(run.cache, clear=True, currency=CUR)
     do = {"download": run.download, "simulate": run.simulate, "validate": run.validate}
