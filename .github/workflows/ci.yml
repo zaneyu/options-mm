@@ -18,7 +18,6 @@ jobs:
           repository: ${{ github.repository_owner }}/vol-surface
           ref: 51164f847c3753dc12d0ddd7d551a3398a33970f
           path: vol-surface
-          token: ${{ secrets.VOLSURFACE_TOKEN }}
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
