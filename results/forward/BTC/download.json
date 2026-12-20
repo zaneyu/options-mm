@@ -1,0 +1,194 @@
+{
+ "days": [
+  {
+   "candles": 14,
+   "currency": "BTC",
+   "day": "2026-11-23",
+   "failed": [],
+   "trades": 13155
+  },
+  {
+   "candles": 14,
+   "currency": "BTC",
+   "day": "2026-11-24",
+   "failed": [],
+   "trades": 7940
+  },
+  {
+   "candles": 14,
+   "currency": "BTC",
+   "day": "2026-11-25",
+   "failed": [],
+   "trades": 12806
+  },
+  {
+   "candles": 16,
+   "currency": "BTC",
+   "day": "2026-11-26",
+   "failed": [],
+   "trades": 6231
+  },
+  {
+   "candles": 16,
+   "currency": "BTC",
+   "day": "2026-11-27",
+   "failed": [],
+   "trades": 9157
+  },
+  {
+   "candles": 16,
+   "currency": "BTC",
+   "day": "2026-11-28",
+   "failed": [],
+   "trades": 3226
+  },
+  {
+   "candles": 16,
+   "currency": "BTC",
+   "day": "2026-11-29",
+   "failed": [],
+   "trades": 4186
+  },
+  {
+   "candles": 15,
+   "currency": "BTC",
+   "day": "2026-11-30",
+   "failed": [],
+   "trades": 8303
+  },
+  {
+   "candles": 15,
+   "currency": "BTC",
+   "day": "2026-12-01",
+   "failed": [],
+   "trades": 7727
+  },
+  {
+   "candles": 15,
+   "currency": "BTC",
+   "day": "2026-12-02",
+   "failed": [],
+   "trades": 7309
+  },
+  {
+   "candles": 15,
+   "currency": "BTC",
+   "day": "2026-12-03",
+   "failed": [],
+   "trades": 44007
+  },
+  {
+   "candles": 15,
+   "currency": "BTC",
+   "day": "2026-12-04",
+   "failed": [],
+   "trades": 37498
+  },
+  {
+   "candles": 15,
+   "currency": "BTC",
+   "day": "2026-12-05",
+   "failed": [],
+   "trades": 29130
+  },
+  {
+   "candles": 15,
+   "currency": "BTC",
+   "day": "2026-12-06",
+   "failed": [],
+   "trades": 10385
+  },
+  {
+   "candles": 14,
+   "currency": "BTC",
+   "day": "2026-12-07",
+   "failed": [],
+   "trades": 12828
+  },
+  {
+   "candles": 14,
+   "currency": "BTC",
+   "day": "2026-12-08",
+   "failed": [],
+   "trades": 9060
+  },
+  {
+   "candles": 14,
+   "currency": "BTC",
+   "day": "2026-12-09",
+   "failed": [],
+   "trades": 12741
+  },
+  {
+   "candles": 15,
+   "currency": "BTC",
+   "day": "2026-12-10",
+   "failed": [],
+   "trades": 11332
+  },
+  {
+   "candles": 15,
+   "currency": "BTC",
+   "day": "2026-12-11",
+   "failed": [],
+   "trades": 11337
+  },
+  {
+   "candles": 15,
+   "currency": "BTC",
+   "day": "2026-12-12",
+   "failed": [],
+   "trades": 5267
+  },
+  {
+   "candles": 15,
+   "currency": "BTC",
+   "day": "2026-12-13",
+   "failed": [],
+   "trades": 4503
+  },
+  {
+   "candles": 14,
+   "currency": "BTC",
+   "day": "2026-12-14",
+   "failed": [],
+   "trades": 12346
+  },
+  {
+   "candles": 14,
+   "currency": "BTC",
+   "day": "2026-12-15",
+   "failed": [],
+   "trades": 14011
+  },
+  {
+   "candles": 14,
+   "currency": "BTC",
+   "day": "2026-12-16",
+   "failed": [],
+   "trades": 12879
+  },
+  {
+   "candles": 15,
+   "currency": "BTC",
+   "day": "2026-12-17",
+   "failed": [],
+   "trades": 10092
+  },
+  {
+   "candles": 15,
+   "currency": "BTC",
+   "day": "2026-12-18",
+   "failed": [],
+   "trades": 9872
+  },
+  {
+   "candles": 15,
+   "currency": "BTC",
+   "day": "2026-12-19",
+   "failed": [],
+   "trades": 4339
+  }
+ ],
+ "root": "/home/ubuntu/options-mm-data"
+}

@@ -1,0 +1,101 @@
+{
+ "beat_share": {
+  "n": 112,
+  "value": 0.8214285714285714
+ },
+ "books": {
+  "days": 1,
+  "expected_per_day": 288,
+  "gaps": [
+   {
+    "day": "2026-12-19",
+    "expected": 288,
+    "file": true,
+    "gzip_error": null,
+    "n": 245
+   }
+  ]
+ },
+ "code_sha256": "0cf321ef08036080bf188eeb921c49bd80b4415ff203af7a6f0fb7841e8f7fa5",
+ "currency": "BTC",
+ "days": {
+  "first": "2026-12-01",
+  "last": "2026-12-19",
+  "n": 19
+ },
+ "fetch_lag_note": "the recorder floors ts to the 5-minute boundary and fetches the books a few seconds later, so a snapshot shows the book slightly after its ts; not corrected",
+ "fill_rate_inside": {
+  "n": 6105,
+  "value": 0.0019656019656019656,
+  "window_ms": 300000
+ },
+ "git_head": "no-git",
+ "holdout_unlock": [
+  "9f66d797766b0229da0f934b5c8e37e096d1456c",
+  "2026-12-20T06:08:44+00:00",
+  "frozen.json sha256: 21d7207e447ba9232c6eb7ded311357ba8a1850cd1ddf70c0e00af9d37a1ff98",
+  "design_code_sha256: 0cf321ef08036080bf188eeb921c49bd80b4415ff203af7a6f0fb7841e8f7fa5"
+ ],
+ "inside": {
+  "ask": {
+   "inside": 3240,
+   "n": 35938,
+   "share": 0.09015526740497523
+  },
+  "bid": {
+   "inside": 2865,
+   "n": 36203,
+   "share": 0.07913708808662266
+  },
+  "missing_side": 1,
+  "pooled": {
+   "inside": 6105,
+   "n": 72141,
+   "share": 0.08462594086580447
+  },
+  "probes": 36627
+ },
+ "key": "BTC_mark_h4_k1_b2_L1_q0.5_ct_c0",
+ "label": "a sanity check, not a calibration",
+ "mid_offset": [
+  {
+   "bucket": "0",
+   "mean_vp": 4.352084099143559,
+   "median_vp": 2.258375586110317,
+   "n": 2154,
+   "n_ts": 18,
+   "sd_vp": 12.442734671358853
+  },
+  {
+   "bucket": "1",
+   "mean_vp": 0.470205682569809,
+   "median_vp": -0.05331311813147055,
+   "n": 953,
+   "n_ts": 15,
+   "sd_vp": 3.2716581570474244
+  },
+  {
+   "bucket": "2",
+   "mean_vp": 0.2421947611541609,
+   "median_vp": 0.09618712071560731,
+   "n": 1738,
+   "n_ts": 15,
+   "sd_vp": 1.9648655769769026
+  },
+  {
+   "bucket": "all",
+   "mean_vp": 2.114226967993846,
+   "median_vp": 0.2795697544491049,
+   "n": 4845,
+   "n_ts": 18,
+   "sd_vp": 8.735975505760507
+  }
+ ],
+ "mid_offset_note": "mid IV - ssvi IV, vol points, hourly snapshots; A's surface sits ~1.3 vp above DVOL",
+ "missed_flow_upper": 0.08445959995009773,
+ "n_fills": 11206,
+ "n_fills_recorded": 183,
+ "n_snapshots": 245,
+ "prereg_frozen_sha256": "21d7207e447ba9232c6eb7ded311357ba8a1850cd1ddf70c0e00af9d37a1ff98",
+ "recorder_start": "2026-12-19"
+}

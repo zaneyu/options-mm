@@ -1,0 +1,12 @@
+metric,group,value,n
+beat_share,all,0.8214285714285714,112
+share_inside,bid,0.07913708808662266,36203
+share_inside,ask,0.09015526740497523,35938
+share_inside,pooled,0.08462594086580447,72141
+missing_side,probes,1.0,36627
+fill_rate_inside,pooled,0.0019656019656019656,6105
+missed_flow_upper,pooled,0.08445959995009773,72141
+mid_minus_ssvi_vp,0,4.352084099143559,2154
+mid_minus_ssvi_vp,1,0.470205682569809,953
+mid_minus_ssvi_vp,2,0.2421947611541609,1738
+mid_minus_ssvi_vp,all,2.114226967993846,4845
