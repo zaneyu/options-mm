@@ -11,6 +11,7 @@ from pytest import approx
 from scipy import stats as sps
 from volsurface import stats
 
+from optmm import config
 from optmm.infer import (coverage, decide_q1, hac_ci, hac_lower, mde, q2, q3, size_check, stationary_indices, weekly,
                          weekly_lower)
 
@@ -60,11 +61,13 @@ def test_mde_5_lags():
 def test_weekly_means_from_first_day():
     d = np.arange(17, dtype=float)
     d[8] = np.nan
-    w = weekly(d)  # two full weeks, the 3-day tail dropped; NaN days left out of their week
-    assert w.tolist() == approx([3.0, (7 + 9 + 10 + 11 + 12 + 13) / 6])
+    w = weekly(d)  # two weeks, the 3-day tail folded into the last; NaN days left out of their week
+    assert w.tolist() == approx([3.0, (7 + sum(range(9, 17))) / 9])
+    assert weekly(np.arange(365.0))[-1] == approx(np.arange(357.0, 365.0).mean())  # 365 = 52 x 7 + 1: an 8-day week
+    assert len(weekly(np.arange(365.0))) == 52 and len(weekly(np.arange(6.0))) == 0
     assert np.isnan(weekly_lower(d[:7]))  # one week: no t bound
     lead = np.r_[np.full(7, np.nan), d[:14]]  # an all-NaN leading week (a sim that starts late) is dropped
-    assert weekly(lead).tolist() == approx(w.tolist())
+    assert weekly(lead).tolist() == approx(weekly(d[:14]).tolist())
 
 
 def test_weekly_lower_and_mde():
@@ -167,7 +170,23 @@ def planted_design(tmp_path):
     d.mkdir(parents=True)
     pd.concat(rows, ignore_index=True).to_parquet(d / "grid_daily.parquet", index=False)
     (d / "frozen.json").write_text(json.dumps({**KEYS, "currency": "BTC"}))
+    man = config.cache_dir(tmp_path, "design", "BTC") / "manifest.json"
+    man.parent.mkdir(parents=True)
+    man.write_text(json.dumps(DESIGN_MANIFEST))
     return tmp_path, d, pd.concat(rows, ignore_index=True)
+
+
+DESIGN_MANIFEST = {"code_sha256": "c0de" * 16, "frozen_cfg": "FrozenCfg(...)", "currency": "BTC"}
+
+
+def test_prereg_tables_pins_the_design_code(planted_design):
+    """frozen.json carries the design cache's code hash, which the holdout gate requires of the current code."""
+    out, d, _ = planted_design
+    assert _load_script("prereg_tables").main("BTC", out=out) == 0
+    fz = json.loads((d / "frozen.json").read_text())
+    assert fz["design_code_sha256"] == "c0de" * 16 and fz["design_frozen_cfg"] == "FrozenCfg(...)"
+    (config.cache_dir(out, "design", "BTC") / "manifest.json").unlink()  # no design cache: nothing to pin
+    assert _load_script("prereg_tables").main("BTC", out=out) == 2
 
 
 def test_prereg_tables_values(planted_design):

@@ -14,7 +14,7 @@ from pytest import approx
 from volsurface import black76, download
 
 import synth
-from optmm import books, lock
+from optmm import books, config, lock
 from optmm.books import beat_share, fill_rate_inside, inside, load_books, mid_offset, missed_flow_upper
 from optmm.lock import BLocked
 from synth import DAY0, E0, flat_fit, planted_iv, to_ms, ts
@@ -103,6 +103,15 @@ def test_refuses_locked_and_unregistered(b_locked, tmp_path, monkeypatch):
     (b_locked / "HOLDOUT_UNLOCK").write_text("x\n")
     assert run_forward.main("BTC", stages=["simulate"], out=tmp_path / "out") == 1  # no frozen.json / prereg
     assert not (tmp_path / "out").exists()
+
+
+def test_refuses_code_not_the_designs(b_unlocked, tmp_path, monkeypatch):  # the holdout gate, reused
+    th = _load_script_from_tests("test_holdout")
+    out = tmp_path / "results"
+    th.write_design_outputs(out, {**th.FROZEN, "inference": th.INFERENCE})
+    monkeypatch.setattr(config, "code_sha256", lambda: "cd" * 32)
+    assert run_forward.main("BTC", stages=["simulate"], out=out) == 1
+    assert sorted(p.name for p in out.iterdir()) == ["design"]
 
 
 def test_refuses_empty_books_and_unsimulated(b_unlocked, tmp_path, monkeypatch):
@@ -241,6 +250,7 @@ def test_simulate_validate_synthetic(b_unlocked, tmp_path, monkeypatch):
     d = out / "forward" / "BTC"
     s = json.loads((d / "summary.json").read_text())
     assert s["label"] == "a sanity check, not a calibration" and s["key"] == th.FROZEN["chosen"]
+    assert s["holdout_unlock"] == (b_unlocked / lock.UNLOCK_FILE).read_text().splitlines() and s["git_head"] == "no-git"
     assert s["days"] == {"first": "2026-12-01", "last": "2026-12-01", "n": 1} and s["n_snapshots"] == 24
     pr = pd.read_parquet(d / "runs" / th.FROZEN["chosen"] / "probes.parquet")
     assert len(pr) and set(pr["ts"] % 3_600_000) == {0}

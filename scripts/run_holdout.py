@@ -9,9 +9,12 @@ synthetic store, never a real one: on real data it would show holdout days outsi
 
 **Gate** (``refusal``; ``main`` returns 1 and writes nothing):
 
-- B's ``HOLDOUT_UNLOCK`` exists (``lock.is_unlocked``);
-- ``PREREGISTRATION.md`` at B's repo root holds exactly one distinct line ``frozen.json sha256: <hex>`` (the whole
-  line, lower-case hex), equal to the sha256 of ``{out}/design/BTC/frozen.json``;
+- B's ``HOLDOUT_UNLOCK`` exists (``lock.is_unlocked``) and holds the pins B's ``unlock_holdout`` writes after
+  checking the committed prereg: ``frozen.json sha256: <hex>`` and ``design_code_sha256: <hex>``;
+- the sha256 of ``{out}/design/BTC/frozen.json`` is the pinned one (the working-tree prereg is not consulted: it may
+  be edited after the unlock);
+- frozen.json's ``design_code_sha256`` (the design cache's code, copied by ``prereg_tables``) is the pinned one and
+  equals the current ``config.code_sha256()``: the frozen keys run on the code that produced their design t;
 - ``{out}/design/BTC/sizing.csv`` still has frozen.json's ``sizing_sha256``;
 - frozen.json has the four roles and the ``inference`` block written by ``prereg_tables`` (method, delta, MDEs and
   the size-corrected critical value are used from there, never recomputed on holdout data);
@@ -24,7 +27,9 @@ synthetic store, never a real one: on real data it would show holdout days outsi
 
 Stages, in this order:
 
-- ``prepare``: the BTC and ETH holdout day caches and hourly fits;
+- ``prepare``: asserts that A's trades, ``{CUR}-PERPETUAL`` and ``{CUR}_USDC`` day files exist for every day and both
+  currencies (A's store skips a missing file, which would run as a zero-flow day) and records their row counts
+  (``store_days`` in ``stages.json``); then the BTC and ETH holdout day caches and hourly fits;
 - ``frozen``: chosen, other_source and the Q3 variant that is not the chosen one (the distinct keys of the four
   roles; the Q3 pair aliases the chosen run) -> ``frozen_daily.parquet``;
 - ``sensitivity``: the chosen configuration at q 0 and 1, L 5 and 60 s, combos in, crossed sides withdrawn, and ETH
@@ -37,7 +42,11 @@ Stages, in this order:
 - ``descriptive``: ``by_bucket.csv`` (chosen; edges as sums and per fill, markouts as per-fill means, never sampled
   sums), ``sensitivity.csv`` (each row with a HAC CI and, for BTC rows, the paired difference to chosen) and
   ``counts.json`` (counts and shares of every run);
-- ``summary``: ``summary.json``.
+- ``summary``: ``summary.json``, with the lines of ``HOLDOUT_UNLOCK`` and ``git rev-parse HEAD`` of B's repo root
+  (``"no-git"`` where it is not a git repo, as on the box's rsynced copy: record the Mac's HEAD before rsync).
+
+``--clear-cache`` is refused once any stage has finished: it would delete the terminal checkpoint ``endpoints``
+reads, and only a rerun of the frozen runs could restore it.
 
 Every daily series is indexed on the full holdout calendar (``CAL``, 2025-12-01 .. 2026-11-30), NaN on a day the
 sim did not run (it writes a row for every day it runs, no-fill days included). Per-run frames go to ``runs/{key}/``
@@ -51,7 +60,7 @@ import json
 import math
 import os
 import pickle
-import re
+import subprocess
 import sys
 import time
 from dataclasses import replace
@@ -59,20 +68,22 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from volsurface import periods, stats
+import pyarrow.parquet as pq
+from volsurface import periods, stats, store
 from volsurface.attribution import TERMS
 
 from optmm import attrib, config, infer, lock, markouts, report, runner, select
 
 
-def _load_design():
-    spec = importlib.util.spec_from_file_location("_run_design", Path(__file__).resolve().parent / "run_design.py")
+def _load_script(name):
+    spec = importlib.util.spec_from_file_location(f"_{name}", Path(__file__).resolve().parent / f"{name}.py")
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
 
 
-_design = _load_design()
+_design = _load_script("run_design")
+_unlock = _load_script("unlock_holdout")
 log, _pool, _write_json = _design.log, _design._pool, _design._write_json
 
 STAGES = ("prepare", "frozen", "sensitivity", "markouts", "endpoints", "descriptive", "summary")
@@ -84,8 +95,6 @@ CUR = "BTC"
 CURRENCIES = ("BTC", "ETH")
 SPLIT = "holdout"
 SMOKE_DAYS = 2
-PREREG = "PREREGISTRATION.md"
-SHA_LINE = re.compile(r"frozen\.json sha256: ([0-9a-f]+)")
 PROGRESS = "stages.json"
 CAL = pd.date_range(lock.HOLDOUT_START, lock.HOLDOUT_END.normalize(), freq="D")
 SENSITIVITY = {"q0": {"q": 0.0}, "q1": {"q": 1.0}, "L5": {"L_s": 5.0}, "L60": {"L_s": 60.0},
@@ -94,6 +103,7 @@ SUM_COLS = [c for c in attrib.DAILY_COLS if c not in ("day", "vega_b0", "vega_b1
 COSTS = ("fee_option", "fee_hedge", "slip_hedge", "fee_delivery")
 SMOKE_ENV = "OPTMM_SYNTHETIC_STORE"  # test-only: the store_root fixture sets it to "1"
 SCRIPT_FILES = (Path(__file__).resolve(), Path(__file__).resolve().parent / "run_design.py",
+                Path(__file__).resolve().parent / "unlock_holdout.py",
                 *(Path(m.__file__).resolve() for m in (infer, report, select)))
 LIQ_LABEL = "sensitivity: the terminal book liquidated across h (longs at sigma_ref - h, shorts at sigma_ref + h)"
 
@@ -104,33 +114,54 @@ def _sha256(p: Path) -> str:
 
 # ---------------------------------------------------------------- gate and progress
 
-def prereg_sha(root=None) -> str | None:
-    """The sha256 that ``PREREGISTRATION.md`` (in ``root``, default B's repo root) records for frozen.json: the hex of
-    its line ``frozen.json sha256: <hex>``; None if the file is missing or holds no such line or several different
-    ones."""
-    p = Path(lock.REPO_ROOT if root is None else root) / PREREG
-    if not p.is_file():
-        return None
-    found = {m[1] for ln in p.read_text().splitlines() if (m := SHA_LINE.fullmatch(ln.strip()))}
-    return found.pop() if len(found) == 1 else None
+def unlock_record() -> dict | None:
+    """The pins of B's ``HOLDOUT_UNLOCK`` (``unlock_holdout.parse``); None if it is missing or holds no pins."""
+    p = Path(lock.REPO_ROOT) / lock.UNLOCK_FILE
+    return _unlock.parse(p.read_text()) if p.is_file() else None
+
+
+def unlock_lines() -> list[str]:
+    return (Path(lock.REPO_ROOT) / lock.UNLOCK_FILE).read_text().splitlines()
+
+
+def git_head() -> str:
+    """``git rev-parse HEAD`` of B's repo root, or "no-git" where the root is not itself a git work tree (the box's
+    rsynced copy; a parent directory's repo does not count)."""
+    root = Path(lock.REPO_ROOT).resolve()
+    try:
+        top = subprocess.run(["git", "rev-parse", "--show-toplevel"], cwd=root, capture_output=True, text=True)
+        if top.returncode != 0 or Path(top.stdout.strip()).resolve() != root:
+            return "no-git"
+        head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=root, capture_output=True, text=True)
+    except OSError:
+        return "no-git"
+    return head.stdout.strip() if head.returncode == 0 else "no-git"
 
 
 def refusal(currency: str, root) -> str | None:
     """Why the holdout may not run from ``{root}/design/{currency}``, or None (see the module docstring)."""
     if not lock.is_unlocked():
         return f"the holdout is locked: no {lock.UNLOCK_FILE} at {lock.REPO_ROOT}"
+    rec = unlock_record()
+    if rec is None:
+        return (f"{lock.UNLOCK_FILE} at {lock.REPO_ROOT} pins no frozen.json sha256 and design code "
+                "(unlock with B's scripts/unlock_holdout.py)")
     d = Path(root) / "design" / currency
     fz_p, sz_p = d / "frozen.json", d / "sizing.csv"
     missing = [str(p) for p in (fz_p, sz_p) if not p.is_file()]
     if missing:
         return f"missing design outputs {missing}"
-    want = prereg_sha()
-    if want is None:
-        return f"{PREREG} at {lock.REPO_ROOT} must hold exactly one line 'frozen.json sha256: <hex>'"
     have = _sha256(fz_p)
-    if have != want:
-        return f"frozen.json sha256 {have} is not the pre-registered {want}"
+    if have != rec["frozen_sha256"]:
+        return f"frozen.json sha256 {have} is not the one {lock.UNLOCK_FILE} pins ({rec['frozen_sha256']})"
     fz = json.loads(fz_p.read_text())
+    if fz.get("design_code_sha256") != rec["design_code_sha256"]:
+        return (f"frozen.json's design_code_sha256 {fz.get('design_code_sha256')} is not the design code "
+                f"{lock.UNLOCK_FILE} pins ({rec['design_code_sha256']})")
+    now = config.code_sha256()
+    if now != rec["design_code_sha256"]:
+        return (f"code_sha256 {now} is not the design code {rec['design_code_sha256']} that produced the frozen "
+                "selection (a sim module, config or A changed: rerun the design before the holdout)")
     if fz.get("sizing_sha256") != _sha256(sz_p):
         return "sizing.csv is not the one frozen.json records (sizing_sha256)"
     if any(r not in fz for r in ROLES) or "inference" not in fz:
@@ -141,6 +172,28 @@ def refusal(currency: str, root) -> str | None:
     if fz.get("eth_sizing_sha256") != _sha256(eth):
         return "design/ETH/sizing.csv is not the one frozen.json records (eth_sizing_sha256)"
     return None
+
+
+STORE_FILES = {"trades": "trades/{cur}/option", "perp": "candles/{cur}-PERPETUAL", "usdc": "candles/{cur}_USDC"}
+
+
+def store_days(days, currencies=CURRENCIES) -> dict:
+    """``{cur: {kind: {date: rows}}}`` of A's trades, perp and USDC day files for ``days`` (located as A's store
+    does: ``{data_root}/{A's split}/{subdir}/{date}.parquet``). RuntimeError listing every missing file: A's store
+    skips a missing file, and the day would run with no flow."""
+    out, missing = {}, []
+    for cur in currencies:
+        out[cur] = {k: {} for k in STORE_FILES}
+        for day in days:
+            for k, sub in STORE_FILES.items():
+                f = store.data_root() / periods.split_of(day) / sub.format(cur=cur) / f"{day.date()}.parquet"
+                if f.is_file():
+                    out[cur][k][str(day.date())] = int(pq.ParquetFile(f).metadata.num_rows)
+                else:
+                    missing.append(str(f))
+    if missing:
+        raise RuntimeError(f"{len(missing)} store day files missing: {missing}")
+    return out
 
 
 def _real_roots() -> set[Path]:
@@ -180,10 +233,10 @@ def _progress(d: Path) -> dict:
     return json.loads(f.read_text()) if f.exists() else {}
 
 
-def _record(d: Path, stage: str, files) -> None:
+def _record(d: Path, stage: str, files, extra: dict | None = None) -> None:
     p = _progress(d)
     p[stage] = {"finished": str(pd.Timestamp.now(tz="UTC")), "outputs": {f: _sha256(d / f) for f in files},
-                **_code_shas()}
+                **_code_shas(), **(extra or {})}
     _write_json(d / PROGRESS, p)
 
 
@@ -295,16 +348,27 @@ def markout_row(f: pd.DataFrame) -> dict:
 
 def by_bucket_means(f: pd.DataFrame) -> pd.DataFrame:
     """``report.by_bucket`` with the markouts as per-fill means (``{c}_mean`` over ``{c}_n`` fills where finite; the
-    sampled theta/vol sums are dropped, never shown beside edge) and the edges also per fill."""
+    sampled theta/vol sums are dropped, never shown beside edge) and the edges also per fill: edge_ref and edge_own
+    over all ``n`` fills, edge_mark and ``edge_ref_marked`` over the ``n_mark`` fills that have a mark. Theta and vol
+    at each hour are kept only on the fills where both are finite (a leave-out fit without params leaves vol NaN), so
+    ``mo_th{j}_mean + mo_vol{j}_mean`` is one population's mean."""
+    f = f.copy()
+    for j in markouts.HOURS:
+        th, vol = f"mo_th{j}", f"mo_vol{j}"
+        if th in f.columns and vol in f.columns:
+            both = f[th].notna() & f[vol].notna()
+            f.loc[~both, [th, vol]] = np.nan
     s = report.by_bucket(f)
     ind = f.copy()
     for c in markouts.COLS:
         if c in f.columns:
             ind[c] = f[c].notna().astype(float)
     n = report.by_bucket(ind)
-    out = s[["by", "level", "n", "qty", *report.EDGES, "n_lo"]].copy()
-    for e in report.EDGES:
+    out = s[["by", "level", "n", "qty", *report.EDGES, "n_mark", "edge_ref_marked", "n_lo"]].copy()
+    for e in ("edge_ref", "edge_own"):
         out[f"{e}_per_fill"] = s[e] / s["n"]
+    for e in ("edge_mark", "edge_ref_marked"):
+        out[f"{e}_per_fill"] = s[e] / s["n_mark"].where(s["n_mark"] > 0)
     for c in markouts.COLS:
         out[f"{c}_n"] = n[c].fillna(0).astype(int)
         out[f"{c}_mean"] = s[c] / n[c]
@@ -342,10 +406,13 @@ class Run:
 
     # -- stages
 
-    def prepare(self):
+    def prepare(self) -> dict:
+        counts = store_days(self.days)
+        log(f"prepare: store day files present for {len(self.days)} days x {CURRENCIES}")
         for cur in CURRENCIES:
             runner.prepare(cur, self.days, self.cache(cur), self.processes, SPLIT)
             log(f"prepare: {cur} {len(self.days)} days")
+        return {"store_days": counts}
 
     def frozen(self):
         cfgs = [select.parse_key(k) for k in self.frozen_keys]
@@ -446,7 +513,8 @@ class Run:
              "prereg_frozen_sha256": _sha256(self.design / CUR / "frozen.json"),
              "sizing_sha256": {c: _sha256(self.design / c / "sizing.csv") for c in CURRENCIES
                                if (self.design / c / "sizing.csv").exists()},
-             "code_sha256": config.code_sha256(), "frozen": self.roles,
+             "code_sha256": config.code_sha256(), "holdout_unlock": unlock_lines(), "git_head": git_head(),
+             "frozen": self.roles,
              "sensitivity_keys": {n: c.key for n, c in self.sens.items()}, "inference": self.fz["inference"],
              "endpoints": json.loads((d / "endpoints.json").read_text()), "decomposition": recs("decomposition.csv"),
              "markouts": recs("markouts.csv"), "sensitivity": recs("sensitivity.csv"),
@@ -494,6 +562,10 @@ def main(currency="BTC", stages=None, smoke=False, out=None, processes=None, cle
             print(f"refused: {d} holds finished results ({again or 'summary.json'}); the holdout is never rerun "
                   "(--resume runs only unfinished stages)", file=sys.stderr)
             return 1
+    if clear_cache and done:
+        print(f"refused: --clear-cache with finished stages {sorted(done)} in {d} would delete the checkpoints they "
+              "left (the terminal book endpoints reads); the holdout is never rerun", file=sys.stderr)
+        return 1
     processes = (1 if smoke else 4) if processes is None else int(processes)
     run = Run(root, processes, smoke)
     if clear_cache:
@@ -508,8 +580,7 @@ def main(currency="BTC", stages=None, smoke=False, out=None, processes=None, cle
             continue
         t0 = time.perf_counter()
         log(f"stage {s} ...")
-        do[s]()
-        _record(d, s, OUTPUTS[s])
+        _record(d, s, OUTPUTS[s], do[s]())
         log(f"stage {s} done in {time.perf_counter() - t0:.1f} s")
     return 0
 

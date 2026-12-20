@@ -11,7 +11,7 @@ from optmm.attrib import DAILY_COLS, Accountant, step_vec, value
 from optmm.book import Book, Hedger, HedgeExec, delta_coin
 from optmm.config import option_maker_fee_coin
 from optmm.fill import Fill
-from tests.synth import BASIS, HOUR_MS, YEAR_MS, ledger_value_args, opt_name, planted_iv, random_books, to_ms, ts
+from synth import BASIS, HOUR_MS, YEAR_MS, ledger_value_args, opt_name, planted_iv, random_books, to_ms, ts
 
 DAY = ts("2025-03-07")  # a Friday: the 08:00 expiry pays the delivery fee
 E_CALL = to_ms("2025-03-07 08:00")
@@ -182,3 +182,45 @@ def test_fill_needs_the_reference_fair():  # a fair that is not the mark's refer
     with pytest.raises(ValueError):
         acc.fill(f, mk, fair_coin(mk, 3) * 1.01)
 
+
+
+# ---------------------------------------------------------------- hand-computed settlement and edge signs
+
+def test_settlement_payoff_hand_computed():
+    """A Friday expiry (delivery fee charged) settled at D = 100,000 from a mark at S = F = 101,000:
+    long 2 calls K 98,000 pay 0.02 coin each, short 3 puts K 105,000 pay 0.05 each, a long OTM call pays 0.
+    Fees min(0.00015 q, 0.125 payoff q): 0.0003 + 0.00045. settlement = S sum q (payoff(D) - intrinsic(F)/F)."""
+    e_ms = to_ms("2025-03-28 08:00")
+    names = [opt_name("BTC", ts("2025-03-28 08:00"), k, c) for k, c in ((98_000, "C"), (105_000, "P"), (110_000, "C"))]
+    book = Book(names, [e_ms] * 3, [98_000.0, 105_000.0, 110_000.0], ["C", "P", "C"])
+    for i, q in ((0, 2.0), (1, -3.0), (2, 1.0)):
+        book.add_option(i, q, 0.0, e_ms - 48 * HOUR_MS)
+    acc = Accountant(book, book.make_mark(e_ms - HOUR_MS, 101_000.0, [101_000.0] * 3, [0.5] * 3))
+    mk = book.make_mark(e_ms, 101_000.0, [101_000.0] * 3, [0.5] * 3)
+    acc.advance(mk)
+    coin0 = book.coin_balance
+    s = acc.settle(e_ms, 100_000.0, mk)
+    assert book.coin_balance - coin0 == approx(2 * 0.02 - 3 * 0.05 - 0.0003 - 0.00045, abs=1e-15)
+    assert s == approx(2 * (2_020.0 - 3_000.0) - 3 * (5_050.0 - 4_000.0), abs=1e-6)  # -5,110 USD
+    r = acc.close_day(mk, 0.0)
+    assert r["settlement"] == approx(-5_110.0, abs=1e-6) and r["fee_delivery"] == approx(0.00075 * 101_000.0)
+    assert (book.qty == 0).all() and acc.no_delivery == 0
+
+
+@pytest.mark.parametrize("side", [-1, +1])
+def test_edge_ref_sign_planted_fill(side):
+    """Selling 10 bp of coin above the reference fair, or buying 10 bp below, earns edge_ref = +0.001 qty S; with the
+    mark unchanged the P&L is edge - fee."""
+    e_ms = to_ms("2025-03-28 08:00")
+    book = Book([opt_name("BTC", ts("2025-03-28 08:00"), 100_000, "C")], [e_ms], [100_000.0], ["C"])
+    t = to_ms("2025-03-10 12:00")
+    mk = book.make_mark(t, 100_000.0, [100_500.0], [0.55])
+    acc = Accountant(book, mk)
+    fair = fair_coin(mk, 0)
+    price, qty, fee = fair - side * 0.001, 1.5, 0.0003 * 1.5
+    v0 = value(book, mk)
+    edge = acc.fill(Fill(t, 1, 0, side, qty, price, "maker", fee, ("1",)), mk, fair)
+    assert edge > 0 and edge == approx(0.001 * qty * 100_000.0)
+    assert value(book, mk) - v0 == approx(edge - fee * 100_000.0)
+    r = acc.close_day(mk, 0.0)
+    assert r["pnl"] == approx(r["edge_ref"] - r["fee_option"]) and r["edge_ref"] == approx(edge)

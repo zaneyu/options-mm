@@ -3,7 +3,8 @@
 - ``cum_pnl_attribution.png``: the chosen run's cumulative daily P&L over the identity terms (positive terms stacked up,
   negative down, costs as one negative band) with the total as a line;
 - ``markout_curve.png``: per-fill mean markouts at 1 m, 5 m, 60 m, H1 and H2 by tenor bucket. 1/5/60 m (delta) are
-  means over all fills; H1/H2 (theta + vol) are means over the 5% leave-out sample only, never sums;
+  means over all fills; H1/H2 (theta + vol) are means over the 5% leave-out sample only (the fills where both are
+  finite; refused if the two counts differ), never sums;
 - ``edge_vs_adverse.png``: per-fill reference edge against the 60 m delta markout, by moneyness;
 - ``inventory_vega.png``: the chosen run's end-of-day net vega per tenor bucket through time against +-V_ref.
 
@@ -79,6 +80,10 @@ def markout_curve(holdout: Path, out: Path) -> Path:
         if r.empty:
             continue
         r = r.iloc[0]
+        for j in (1, 2):  # H_j adds two means: they must be over one population (run_holdout.by_bucket_means)
+            if r[f"mo_th{j}_n"] != r[f"mo_vol{j}_n"]:
+                raise ValueError(f"{lvl}: theta and vol at H{j} are not over the same fills "
+                                 f"({r[f'mo_th{j}_n']} vs {r[f'mo_vol{j}_n']})")
         ys = [r["mo_d1_mean"], r["mo_d5_mean"], r["mo_d60_mean"], r["mo_th1_mean"] + r["mo_vol1_mean"],
               r["mo_th2_mean"] + r["mo_vol2_mean"]]
         ax.plot(xs, ys, marker="o", label=f"{lvl} d (n={int(r['n'])})")
@@ -110,14 +115,15 @@ def inventory_vega(holdout: Path, out: Path) -> Path:
     d = _chosen_daily(holdout)
     x = d["day"].dt.tz_localize(None)
     sz = holdout.parent.parent / "design" / "BTC" / "sizing.csv"
-    v = dict(pd.read_csv(sz).itertuples(index=False, name=None)) if sz.is_file() else {}
+    if not sz.is_file():
+        raise FileNotFoundError(f"{sz}: the V_ref limit lines need the design sizing")
+    v = dict(pd.read_csv(sz).itertuples(index=False, name=None))
     fig, axes = plt.subplots(3, 1, figsize=(10, 8), sharex=True)
     for b, ax in enumerate(axes):
         ax.plot(x, d[f"vega_b{b}"], lw=1.2, label=f"net vega, bucket {b} d {BUCKETS[b]}")
-        if f"V_ref_b{b}" in v:
-            ref = float(v[f"V_ref_b{b}"])
-            ax.axhline(ref, color="red", ls="--", lw=0.9, label="+-V_ref")
-            ax.axhline(-ref, color="red", ls="--", lw=0.9)
+        ref = float(v[f"V_ref_b{b}"])
+        ax.axhline(ref, color="red", ls="--", lw=0.9, label="+-V_ref")
+        ax.axhline(-ref, color="red", ls="--", lw=0.9)
         ax.axhline(0, color="grey", lw=0.5)
         ax.set_ylabel("USD per vol point")
         ax.legend(fontsize=8, loc="upper left")

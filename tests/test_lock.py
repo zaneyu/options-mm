@@ -1,4 +1,7 @@
+import hashlib
 import importlib.util
+import json
+import subprocess
 from pathlib import Path
 
 import pandas as pd
@@ -78,5 +81,68 @@ def test_prereg_then_unlock_passes(tmp_path, git_repo):
 
 def test_unlock_script_refuses_without_prereg(tmp_path, git_repo):
     repo = git_repo(tmp_path, commits=[])
+    assert load_script("unlock_holdout").main(repo) == 1
+    assert not (repo / "HOLDOUT_UNLOCK").exists()
+
+
+# ---------------------------------------------------------------- B's unlock wrapper pins frozen.json and the code
+
+def _commit(repo, *paths):
+    g = ["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"]
+    subprocess.run([*g, "add", *paths], cwd=repo, check=True, capture_output=True)
+    subprocess.run([*g, "commit", "-qm", "c"], cwd=repo, check=True, capture_output=True)
+
+
+def _sha(p):
+    return hashlib.sha256(Path(p).read_bytes()).hexdigest()
+
+
+def prereg_repo(path, git_repo, code="c0de" * 16):
+    """A B repo with frozen.json (pinning ``design_code_sha256``), both sizing.csv files and a prereg whose line
+    holds frozen.json's sha, all committed."""
+    repo = git_repo(path, commits=[])
+    fz = repo / "results" / "design" / "BTC" / "frozen.json"
+    for cur in ("BTC", "ETH"):
+        (repo / "results" / "design" / cur).mkdir(parents=True)
+        (repo / "results" / "design" / cur / "sizing.csv").write_text(f"name,value\nQ,{cur}\n")
+    fz.write_text(json.dumps({"chosen": "x", **({"design_code_sha256": code} if code else {})}) + "\n")
+    (repo / "PREREGISTRATION.md").write_text(f"# Prereg\n\nfrozen.json sha256: {_sha(fz)}\n")
+    _commit(repo, "results", "PREREGISTRATION.md")
+    return repo, fz
+
+
+def test_unlock_pins_frozen_and_code(tmp_path, git_repo):
+    repo, fz = prereg_repo(tmp_path, git_repo)
+    u = load_script("unlock_holdout")
+    assert u.main(repo) == 0
+    lines = (repo / "HOLDOUT_UNLOCK").read_text().splitlines()
+    assert len(lines) == 4 and lines[2] == f"frozen.json sha256: {_sha(fz)}" and lines[3] == "design_code_sha256: " + "c0de" * 16
+    rec = u.parse((repo / "HOLDOUT_UNLOCK").read_text())
+    assert rec["frozen_sha256"] == _sha(fz) and rec["design_code_sha256"] == "c0de" * 16 and rec["prereg_commit"] == lines[0]
+    _commit(repo, "HOLDOUT_UNLOCK")
+    assert load_script("check_unlock_order").main(repo) == 0  # A's order check still reads line 1
+    assert u.parse("0" * 40 + "\n2026-12-19T00:00:00+00:00\n") is None  # A's two-line format pins nothing
+
+
+@pytest.mark.parametrize("bad", ["dirty_frozen", "dirty_prereg", "untracked_eth_sizing", "dirty_btc_sizing",
+                                 "wrong_sha", "two_sha_lines", "no_code"])
+def test_unlock_refuses_unpinned(tmp_path, git_repo, bad):
+    repo, fz = prereg_repo(tmp_path, git_repo, code=None if bad == "no_code" else "c0de" * 16)
+    p = repo / "PREREGISTRATION.md"
+    if bad == "dirty_frozen":
+        fz.write_text('{"chosen": "y"}\n')
+    elif bad == "dirty_prereg":
+        p.write_text(p.read_text() + "edited\n")
+    elif bad == "untracked_eth_sizing":
+        subprocess.run(["git", "rm", "-q", "--cached", "results/design/ETH/sizing.csv"], cwd=repo, check=True)
+        _commit(repo, "PREREGISTRATION.md")  # commits the removal; the file stays, untracked
+    elif bad == "dirty_btc_sizing":
+        (repo / "results" / "design" / "BTC" / "sizing.csv").write_text("name,value\nQ,2\n")
+    elif bad == "wrong_sha":
+        p.write_text("frozen.json sha256: " + "ab" * 32 + "\n")
+        _commit(repo, "PREREGISTRATION.md")
+    elif bad == "two_sha_lines":
+        p.write_text(p.read_text() + "frozen.json sha256: " + "ab" * 32 + "\n")
+        _commit(repo, "PREREGISTRATION.md")
     assert load_script("unlock_holdout").main(repo) == 1
     assert not (repo / "HOLDOUT_UNLOCK").exists()

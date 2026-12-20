@@ -5,8 +5,9 @@ Outputs go to ``{out}/forward/BTC/`` (``out`` defaults to the repo's ``results/`
 feeds back into one.
 
 **Gate** (``main`` returns 1 and writes nothing): every stage needs B's ``HOLDOUT_UNLOCK``; ``simulate`` and
-``validate`` also need ``run_holdout.refusal`` to pass (frozen.json's sha256 equal to PREREGISTRATION.md's line,
-sizing.csv the one frozen.json records, the frozen roles), since they run the frozen chosen configuration.
+``validate`` also need ``run_holdout.refusal`` to pass (frozen.json's sha256 and the current code the ones
+``HOLDOUT_UNLOCK`` pins, sizing.csv the one frozen.json records, the frozen roles), since they run the frozen chosen
+configuration. ``summary.json`` records the lines of ``HOLDOUT_UNLOCK`` and B's ``git rev-parse HEAD`` (or "no-git").
 ``simulate`` refuses when no book snapshot is recorded in its range. ``validate`` without ``simulate`` refuses
 unless ``simulate.json`` exists, names the chosen configuration and matches its run's daily rows.
 
@@ -217,7 +218,8 @@ class Run:
              "books": {"days": len(bk.attrs["days"]), "expected_per_day": 86_400_000 // books.PERIOD_MS,
                        "gaps": bk.attrs["gaps"]},
              "prereg_frozen_sha256": _holdout._sha256(self.root / "design" / CUR / "frozen.json"),
-             "code_sha256": config.code_sha256()}
+             "code_sha256": config.code_sha256(), "holdout_unlock": _holdout.unlock_lines(),
+             "git_head": _holdout.git_head()}
         _write_json(self.d / "summary.json", s)
         log(f"validate: beat {beat:.3f} (n {n_beat}), inside {sc['pooled']['share']:.3f}, fill rate {rate:.3f}, "
             f"missed <= {missed:.3f}")

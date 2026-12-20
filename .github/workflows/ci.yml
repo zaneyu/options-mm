@@ -16,7 +16,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: ${{ github.repository_owner }}/vol-surface
-          ref: f0904fd930271ed695345da83eff641f0da20457
+          ref: 51164f847c3753dc12d0ddd7d551a3398a33970f
           path: vol-surface
           token: ${{ secrets.VOLSURFACE_TOKEN }}
       - uses: actions/setup-python@v5
@@ -26,7 +26,7 @@ jobs:
       - working-directory: options-mm
         run: |
           uv venv -p 3.13
-          uv pip install -e ".[dev]"
+          uv pip install -e ".[dev,viz]"
       - working-directory: options-mm
         run: |
           .venv/bin/ruff check src tests scripts

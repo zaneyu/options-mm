@@ -214,6 +214,11 @@ def test_by_bucket_values():
     assert set(t.loc["tenor"].index) == {"(0,7]", "(7,30]", "(30,120]"}
     assert t.loc["size_decile"]["n"].sum() == len(f)
     assert t.loc[("moneyness", "(-0.35,-0.15]")]["n"] == 1
+    f.loc[f.index[1:], "fair_mark"] = np.nan  # only the hour-0 fill has a mark: n_mark and edge_ref over it alone
+    t = by_bucket(f).set_index(["by", "level"])
+    assert t.loc["hour"]["n_mark"].sum() == 1 and t.loc[("hour", "3")]["n_mark"] == 0
+    assert t.loc[("hour", "0")]["edge_ref_marked"] == approx(f["edge_ref"].iloc[0])
+    assert np.isnan(t.loc[("hour", "3")]["edge_ref_marked"]) and t.loc["tenor"]["n_mark"].sum() == 1
 
 
 # ---------------------------------------------------------------- the script on a synthetic store

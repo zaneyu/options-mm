@@ -15,7 +15,7 @@ from volsurface import periods, store
 
 import synth
 from optmm import config, lock, runner, sim
-from optmm.infer import decide_q1, hac_ci, hac_lower, mde, q3
+from optmm.infer import decide_q1, hac_ci, hac_lower, mde, q3, weekly_lower
 from synth import ts
 
 SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
@@ -45,21 +45,33 @@ def _sha(p: Path) -> str:
     return hashlib.sha256(p.read_bytes()).hexdigest()
 
 
-def write_design_outputs(root, frozen, prereg_sha=None):
-    """``{root}/design/BTC/frozen.json`` and ``sizing.csv``, ``{root}/design/ETH/sizing.csv`` (pinned in frozen.json
-    as prereg_tables does), and
-    ``{lock.REPO_ROOT}/PREREGISTRATION.md`` with the line ``frozen.json sha256: <hex>`` (the real sha unless
-    ``prereg_sha`` is given)."""
+def write_design_outputs(root, frozen, pinned_sha=None, code=None):
+    """``{root}/design/BTC/frozen.json`` (with ``design_code_sha256``, the current code unless ``code`` is given) and
+    ``sizing.csv``, ``{root}/design/ETH/sizing.csv`` (pinned in frozen.json as prereg_tables does),
+    ``{lock.REPO_ROOT}/PREREGISTRATION.md`` with the line ``frozen.json sha256: <hex>`` and, if ``HOLDOUT_UNLOCK``
+    exists there, the unlock record B's unlock_holdout writes (both pin the real sha unless ``pinned_sha`` is
+    given)."""
     d = Path(root) / "design" / "BTC"
     run_design.write_sizing(d / "sizing.csv", {**SIZING, "Q": 1.0})
     eth = Path(root) / "design" / "ETH" / "sizing.csv"
     run_design.write_sizing(eth, {**SIZING, "Q": 10.0, "pos_lim": 100.0})
-    fz = {**frozen, "sizing_sha256": _sha(d / "sizing.csv"), "eth_sizing_sha256": _sha(eth), "currency": "BTC"}
+    code = config.code_sha256() if code is None else code
+    fz = {**frozen, "sizing_sha256": _sha(d / "sizing.csv"), "eth_sizing_sha256": _sha(eth), "currency": "BTC",
+          "design_code_sha256": code}
     run_design._write_json(d / "frozen.json", fz)
-    sha = _sha(d / "frozen.json") if prereg_sha is None else prereg_sha
+    sha = _sha(d / "frozen.json") if pinned_sha is None else pinned_sha
     (Path(lock.REPO_ROOT) / "PREREGISTRATION.md").write_text(
         "# Pre-registration\n\nThe frozen set:\n\n" f"frozen.json sha256: {sha}\n\nMore text.\n")
+    u = Path(lock.REPO_ROOT) / lock.UNLOCK_FILE
+    if u.exists():
+        write_unlock(sha, code)
     return d
+
+
+def write_unlock(frozen_sha, code):
+    """B's HOLDOUT_UNLOCK as unlock_holdout writes it: A's two lines, then the frozen.json and design code pins."""
+    (Path(lock.REPO_ROOT) / lock.UNLOCK_FILE).write_text(
+        "0" * 40 + "\n2026-12-19T00:00:00+00:00\n" f"frozen.json sha256: {frozen_sha}\ndesign_code_sha256: {code}\n")
 
 
 # ---------------------------------------------------------------- the brief's tests
@@ -69,7 +81,7 @@ def test_refuses_without_unlock(b_locked, tmp_path):
 
 
 def test_refuses_changed_frozen(b_unlocked, tmp_path):
-    write_design_outputs(tmp_path, frozen={"chosen": "x"}, prereg_sha="deadbeef")
+    write_design_outputs(tmp_path, frozen={"chosen": "x"}, pinned_sha="deadbeef")
     assert run_holdout.main("BTC", out=tmp_path) == 1 and not (tmp_path / "holdout").exists()
 
 
@@ -87,19 +99,34 @@ def test_edges(b_unlocked):  # first day flat: test_split_start_flat (T10); liqu
 
 # ---------------------------------------------------------------- the gate
 
-def test_prereg_sha_line(b_unlocked, tmp_path):
+def test_gate_reads_the_unlock_record(b_unlocked, tmp_path, monkeypatch):
+    """frozen.json is compared with the sha HOLDOUT_UNLOCK pins (not the editable prereg), and the current code with
+    the design code that frozen.json and HOLDOUT_UNLOCK both pin."""
     d = write_design_outputs(tmp_path, {**FROZEN, "inference": INFERENCE})
-    assert run_holdout.prereg_sha(tmp_path) == _sha(d / "frozen.json")
-    assert run_holdout.refusal("BTC", tmp_path) is None  # unlocked, sha matches, sizing matches
+    fz_sha, code = _sha(d / "frozen.json"), config.code_sha256()
+    assert run_holdout.refusal("BTC", tmp_path) is None  # unlocked, frozen and code pinned, sizing matches
     p = tmp_path / "PREREGISTRATION.md"
-    p.write_text(p.read_text() + "frozen.json sha256: " + "0" * 64 + "\n")  # two different lines: ambiguous
-    assert run_holdout.prereg_sha(tmp_path) is None and run_holdout.refusal("BTC", tmp_path)
-    p.write_text("no sha line\n")
-    assert run_holdout.prereg_sha(tmp_path) is None and run_holdout.main("BTC", out=tmp_path) == 1
+    p.write_text("edited after the unlock; no sha line\n")  # the prereg is not what the gate trusts
+    assert run_holdout.refusal("BTC", tmp_path) is None
+    (tmp_path / lock.UNLOCK_FILE).write_text("0" * 40 + "\n2026-12-19T00:00:00+00:00\n")  # A's format: no pins
+    assert "HOLDOUT_UNLOCK" in run_holdout.refusal("BTC", tmp_path) and run_holdout.main("BTC", out=tmp_path) == 1
+    write_unlock("ab" * 32, code)  # pins another frozen.json
+    assert "frozen.json" in run_holdout.refusal("BTC", tmp_path)
+    write_unlock(fz_sha, "ef" * 32)  # pins other design code than frozen.json's
+    assert "code" in run_holdout.refusal("BTC", tmp_path)
+    write_unlock(fz_sha, code)
+    monkeypatch.setattr(config, "code_sha256", lambda: "cd" * 32)  # a sim edit after the design: refused
+    assert "code" in run_holdout.refusal("BTC", tmp_path) and run_holdout.main("BTC", out=tmp_path) == 1
+    assert not (tmp_path / "holdout").exists()
+
+
+def test_refuses_code_not_the_designs(b_unlocked, tmp_path):  # frozen.json from other code than the current
+    write_design_outputs(tmp_path, {**FROZEN, "inference": INFERENCE}, code="ef" * 32)
+    assert run_holdout.main("BTC", out=tmp_path) == 1 and not (tmp_path / "holdout").exists()
 
 
 def test_refuses_valid_but_wrong_sha(b_unlocked, tmp_path):
-    write_design_outputs(tmp_path, FROZEN, prereg_sha="ab" * 32)
+    write_design_outputs(tmp_path, FROZEN, pinned_sha="ab" * 32)
     assert run_holdout.main("BTC", out=tmp_path) == 1 and not (tmp_path / "holdout").exists()
 
 
@@ -193,6 +220,36 @@ def test_never_rerun(b_unlocked, tmp_path):
     assert run_holdout.main("BTC", stages=["endpoints"], out=tmp_path) == 1
 
 
+def test_clear_cache_refused_after_a_finished_stage(b_unlocked, tmp_path):
+    """--clear-cache wipes the terminal checkpoint the endpoints stage reads: refused once any stage finished."""
+    write_design_outputs(tmp_path, {**FROZEN, "inference": INFERENCE})
+    h = tmp_path / "holdout" / "BTC"
+    h.mkdir(parents=True)
+    (h / "frozen_daily.parquet").write_bytes(b"x")
+    run_holdout._record(h, "frozen", ["frozen_daily.parquet"])
+    ck = config.cache_dir(tmp_path, "holdout", "BTC") / "runs" / "x.pkl"
+    ck.parent.mkdir(parents=True)
+    ck.write_bytes(b"terminal")
+    assert run_holdout.main("BTC", stages=["endpoints"], out=tmp_path, resume=True, clear_cache=True) == 1
+    assert ck.read_bytes() == b"terminal"
+
+
+def test_store_days_present_and_counted(store_root):
+    """prepare asserts every holdout day's trades, perp and USDC files exist for both currencies (A's store skips a
+    missing file, which would be a silent zero-flow day) and records their row counts."""
+    for cur in ("BTC", "ETH"):
+        synth.write_store(store_root, cur, "2026-11-29", "2026-11-30")
+    days = [ts("2026-11-29"), ts("2026-11-30")]
+    c = run_holdout.store_days(days)
+    assert set(c) == {"BTC", "ETH"} and set(c["BTC"]) == {"trades", "perp", "usdc"}
+    assert set(c["ETH"]["usdc"]) == {"2026-11-29", "2026-11-30"} and c["BTC"]["perp"]["2026-11-30"] > 0
+    assert c["BTC"]["trades"]["2026-11-29"] == len(pd.read_parquet(
+        next(store_root.rglob("trades/BTC/option/2026-11-29.parquet"))))
+    next(store_root.rglob("candles/ETH_USDC/2026-11-30.parquet")).unlink()
+    with pytest.raises(RuntimeError, match="ETH_USDC"):
+        run_holdout.store_days(days)
+
+
 # ---------------------------------------------------------------- series and planted endpoints
 
 def _daily(key, days, pnl, **cols):
@@ -241,22 +298,43 @@ def test_endpoints_from_daily():
     assert run_holdout.endpoints(daily, fz2, 0.0)["q2"]["mean"] == approx((chosen - mark).mean())
 
 
+def test_weekly_liquidation_lands_in_q1():
+    """365 = 52 x 7 + 1: the weekly method folds the terminal day into the last week, so the liquidation row (added
+    to that day) moves the weekly Q1 bound."""
+    cal = run_holdout.CAL
+    x = RNG.normal(1, 5, 365)
+    daily = pd.concat([_daily(FROZEN["chosen"], cal, x), _daily(FROZEN["other_source"], cal, RNG.normal(0, 1, 365)),
+                       _daily(FROZEN["kappa0"], cal, RNG.normal(0, 1, 365))])
+    fz = {**FROZEN, "inference": {**INFERENCE, "method": "weekly"}}
+    e = run_holdout.endpoints(daily, fz, liquidation=-700.0)
+    xl = x.copy()
+    xl[-1] -= 700.0
+    assert e["q1"]["lower"] == approx(weekly_lower(x)) and e["q1_liquidation"]["lower"] == approx(weekly_lower(xl))
+    assert e["q1_liquidation"]["lower"] < e["q1"]["lower"] - 1.0
+
+
 def test_markout_means_not_sampled_sums():  # theta/vol over the sampled fills only; delta over every finite fill
     n = 4
     t = ts("2026-03-02").value // 1_000_000 + np.arange(n) * 3_600_000
     f = synth.fills_df(t_ms=t, our_side=[1, -1, 1, -1], qty=[1.0] * n, price=[0.010] * n)
     f["k"], f["bucket"], f["taker_total"], f["S"] = 0.0, 1, np.arange(1.0, n + 1), 100_000.0
-    f["fair_own"], f["fair_mark"], f["edge_ref"] = 0.011, 0.012, [4.0, 2.0, 0.0, 2.0]
+    f["fair_own"], f["fair_mark"], f["edge_ref"] = 0.011, [0.012, 0.008, np.nan, np.nan], [4.0, 2.0, 0.0, 2.0]
     f["mo_d1"] = [1.0, 3.0, np.nan, 5.0]
     f["lo_sampled"] = [True, False, True, False]
     f["mo_th1"] = [2.0, np.nan, 6.0, np.nan]
+    f["mo_vol1"] = [1.0, np.nan, np.nan, np.nan]  # the leave-out fit at H1 failed for the third fill
     row = run_holdout.markout_row(f)
     assert row["n_lo"] == 2 and row["mo_th1_n"] == 2 and row["mo_th1_mean"] == 4.0 and row["mo_d1_mean"] == 3.0
     assert row["edge_ref_per_fill"] == 2.0 and np.isnan(row["mo_vol2_mean"]) and row["mo_vol2_n"] == 0
     bb = run_holdout.by_bucket_means(f).set_index(["by", "level"])
     r = bb.loc[("tenor", "(7,30]")]
-    assert r["n"] == 4 and r["n_lo"] == 2 and r["mo_th1_n"] == 2 and r["mo_th1_mean"] == 4.0
+    assert r["n"] == 4 and r["n_lo"] == 2
+    # theta and vol over the same fills (both finite), so H1 = theta + vol is one population's mean
+    assert r["mo_th1_n"] == r["mo_vol1_n"] == 1 and r["mo_th1_mean"] == 2.0 and r["mo_vol1_mean"] == 1.0
     assert r["mo_d1_n"] == 3 and r["mo_d1_mean"] == 3.0 and r["edge_ref"] == 8.0 and r["edge_ref_per_fill"] == 2.0
+    # edge_mark over the fills with a mark only, beside edge_ref over those same fills (not / n)
+    assert r["n_mark"] == 2 and r["edge_mark"] == approx(400.0) and r["edge_mark_per_fill"] == approx(200.0)
+    assert r["edge_ref_marked"] == 6.0 and r["edge_ref_marked_per_fill"] == 3.0
     assert not any(c in bb.columns for c in run_holdout.markouts.COLS)
 
 
@@ -304,6 +382,10 @@ def test_smoke_run(b_unlocked, store_root, monkeypatch, tmp_path):
     s = json.loads((h / "summary.json").read_text())
     assert s["smoke"] and s["endpoints"]["q1"]["verdict"] == e["q1"]["verdict"] and s["days"]["n"] == 2
     assert s["prereg_frozen_sha256"] == _sha(out / "design" / "BTC" / "frozen.json")
+    assert s["holdout_unlock"] == (b_unlocked / lock.UNLOCK_FILE).read_text().splitlines() and s["git_head"] == "no-git"
+    assert s["holdout_unlock"][2] == f"frozen.json sha256: {s['prereg_frozen_sha256']}"
+    st = json.loads((h / run_holdout.PROGRESS).read_text())["prepare"]["store_days"]
+    assert set(st) == {"BTC", "ETH"} and set(st["ETH"]["trades"]) == {"2026-11-29", "2026-11-30"}
     before = {p.name: p.read_bytes() for p in h.iterdir() if p.is_file()}
     assert run_holdout.main("BTC", smoke=True, out=out, processes=1) == 1  # never rerun
     assert run_holdout.main("BTC", smoke=True, out=out, processes=1, resume=True) == 0  # all finished: nothing runs

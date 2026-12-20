@@ -17,7 +17,10 @@ writes, next to them:
 
 It records all of this under ``inference`` in ``frozen.json`` (rewritten in run_design's format; the other keys are
 kept), and ``eth_sizing_sha256``, the sha256 of ``design/ETH/sizing.csv`` (the ETH sensitivity row's limits; None if
-that file is absent, which run_holdout refuses). Series are calendar-aligned from the split's first day
+that file is absent, which run_holdout refuses). It copies the design cache manifest's ``code_sha256`` and
+``frozen_cfg`` (``config.cache_dir(out, "design", CUR)/manifest.json``, the code the grid ran) into frozen.json as
+``design_code_sha256`` and ``design_frozen_cfg``; B's unlock pins it, and the holdout refuses any other current code
+(returns 2 without that manifest). Series are calendar-aligned from the split's first day
 (``lock.DESIGN_START``), so the weekly means start there; a day the sim did not run is NaN (``weekly`` drops an all-NaN week). The sim writes a row for every day it
 runs, no-fill days included (``sim._Day.run`` always closes the day).
 """
@@ -32,7 +35,7 @@ import numpy as np
 import pandas as pd
 from volsurface import stats
 
-from optmm import infer, lock, select
+from optmm import config, infer, lock, runner, select
 
 ENDPOINTS = ("q1_pnl", "q2_diff", "q3_diff", *infer.SECONDARY)
 DECIDES = "q1_pnl"
@@ -93,6 +96,11 @@ def main(currency="BTC", out=None) -> int:
     if any(not p.exists() for p in need):
         print(f"missing design outputs: {[str(p) for p in need if not p.exists()]}", file=sys.stderr)
         return 2
+    man_p = config.cache_dir(root, "design", cur) / runner.MANIFEST
+    if not man_p.is_file():
+        print(f"missing the design cache manifest {man_p}: no record of the code the grid ran", file=sys.stderr)
+        return 2
+    man = json.loads(man_p.read_text())
     fz = json.loads((d / "frozen.json").read_text())
     series, ch = endpoints(pd.read_parquet(d / "grid_daily.parquet"), fz)
     n_h = infer.N_HOLDOUT
@@ -142,7 +150,8 @@ def main(currency="BTC", out=None) -> int:
         "method": method, "coverage": c_q1, "coverage_threshold": infer.COVERAGE_MIN,
         "coverage_mean_block": infer.COVERAGE_BLOCK, "coverage_n_sims": infer.COVERAGE_SIMS, "seed": 0,
         "lags": infer.LAGS, "alpha": infer.ALPHA, "power": infer.POWER, "n_holdout": n_h,
-        "weekly": "non-overlapping 7-day means from the split's first day, t-test, MDE with m = n_holdout // 7",
+        "weekly": "non-overlapping 7-day means from the split's first day (a tail under 7 days folded into the last "
+                  "week: 365 days give 51 weeks of 7 and one of 8), t-test, MDE with m = n_holdout // 7",
         "delta": float(delta["delta"].iloc[0]), "delta_q3": float(delta["delta_q3"].iloc[0]),
         "delta_rule": f"{infer.DELTA_FRAC} x mean |daily sum edge_ref| of the chosen configuration (design)",
         "mde": {k: float(v) for k, v in prim.items()},
@@ -158,6 +167,7 @@ def main(currency="BTC", out=None) -> int:
     }
     eth = root / "design" / "ETH" / "sizing.csv"  # the ETH sensitivity row's limits, pinned with the prereg
     fz["eth_sizing_sha256"] = _sha256(eth) if eth.is_file() else None
+    fz["design_code_sha256"], fz["design_frozen_cfg"] = man["code_sha256"], man["frozen_cfg"]
     _write_json(d / "frozen.json", fz)
     print(f"prereg_tables {cur}: method {method} (coverage {c_q1:.3f}), delta {fz['inference']['delta']:.6g}, "
           f"mde {fz['inference']['mde']}, size-corrected crit {fz['inference']['crit_size_corrected']:.4g}")

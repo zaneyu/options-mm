@@ -6,6 +6,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+import pytest
 from volsurface import store
 
 from optmm import attrib
@@ -49,6 +50,7 @@ def _plant(root: Path) -> Path:
         f[c] = rng.normal(size=n)
         if "th" in c or "vol" in c:
             f.loc[~f["lo_sampled"], c] = np.nan
+    f.loc[f["lo_sampled"].to_numpy().nonzero()[0][:3], ["mo_vol1", "mo_vol2"]] = np.nan  # leave-out fits failed
     rh.by_bucket_means(f).to_csv(hold / "by_bucket.csv", index=False)
     return hold
 
@@ -67,3 +69,18 @@ def test_make_figures_smoke(tmp_path, monkeypatch):
         assert p.is_file() and p.stat().st_size > 1000
         assert p.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
     assert [p.read_bytes() for p in mf.main(hold, tmp_path / "figs2")] == [p.read_bytes() for p in out]
+
+
+def test_figures_refuse_mixed_populations_and_missing_sizing(tmp_path):
+    """H1/H2 add theta and vol means: they must be over the same fills. The V_ref lines need sizing.csv."""
+    hold = _plant(tmp_path)
+    mf = _load("make_figures")
+    b = pd.read_csv(hold / "by_bucket.csv")
+    assert (b["mo_th1_n"] == b["mo_vol1_n"]).all() and (b["mo_th2_n"] == b["mo_vol2_n"]).all()
+    b.loc[b["by"] == "tenor", "mo_vol1_n"] += 1
+    b.to_csv(hold / "by_bucket.csv", index=False)
+    with pytest.raises(ValueError, match="same fills"):
+        mf.markout_curve(hold, tmp_path)
+    (tmp_path / "design" / "BTC" / "sizing.csv").unlink()
+    with pytest.raises(FileNotFoundError):
+        mf.inventory_vega(hold, tmp_path)

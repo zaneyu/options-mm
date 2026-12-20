@@ -3,7 +3,7 @@
 - Primary: one-sided 95% Newey-West (Bartlett, 5 lags) bound on the mean of a daily series, using A's
   ``stats._lrv`` / ``stats.hac_t``. MDE = (z_.95 + z_.8) sqrt(LRV_design / n_holdout).
 - Fallback (coverage of the HAC bound below 0.90): non-overlapping 7-day means from the split's first day (a short
-  tail is dropped, NaN days are left out of their week), Student t; MDE = (t_.95 + t_.8) sd_week / sqrt(m),
+  tail is folded into the last week, NaN days are left out of their week), Student t; MDE = (t_.95 + t_.8) sd_week / sqrt(m),
   m = n_holdout // 7 (52).
 - Coverage: stationary bootstrap (mean block 5) of the centred design series at holdout length; the share of HAC
   bounds at or below 0. Size: iid resamples of the centred design values; the false-positive rate of the nominal
@@ -85,13 +85,17 @@ def hac_ci(x, lags: int = LAGS, level: float = 0.95) -> tuple[float, float]:
 
 def weekly(x) -> np.ndarray:
     """Non-overlapping 7-day means of a calendar-aligned daily series (index 0 = the split's first day). A tail
-    shorter than a week is dropped; NaN days are left out of their week, and an all-NaN week is dropped."""
+    shorter than a week is folded into the last week (365 = 52 x 7 + 1: the last week has 8 days, so the terminal day,
+    and the liquidation row added to it, stay in the bound); no full week gives none. NaN days are left out of their
+    week, and an all-NaN week is dropped."""
     a = np.asarray(x, dtype=float)
     k = len(a) // WEEK
-    w = a[:k * WEEK].reshape(k, WEEK)
-    ok = np.isfinite(w)
-    n = ok.sum(axis=1)
-    s = np.where(ok, w, 0.0).sum(axis=1)
+    if k == 0:
+        return np.zeros(0)
+    g = np.minimum(np.arange(len(a)) // WEEK, k - 1)
+    ok = np.isfinite(a)
+    n = np.bincount(g, weights=ok.astype(float), minlength=k)
+    s = np.bincount(g, weights=np.where(ok, a, 0.0), minlength=k)
     return s[n > 0] / n[n > 0]
 
 

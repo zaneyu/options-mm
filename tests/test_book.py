@@ -7,8 +7,8 @@ from volsurface import costs, ledger
 from optmm import market
 from optmm.book import Book, Hedger, HedgeExec, Mark, RefMarker, delta_coin, exec_price, risk
 from optmm.quote import unit_greeks
-from tests import synth
-from tests.synth import E0, MIN_MS, YEAR_MS, _flat_dm, ledger_value_args, opt_name, random_books, to_ms, ts
+import synth
+from synth import E0, MIN_MS, YEAR_MS, _flat_dm, ledger_value_args, opt_name, random_books, to_ms, ts
 
 D = ts("2025-03-03")
 T0 = to_ms("2025-03-03 10:00")
