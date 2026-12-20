@@ -1,0 +1,65 @@
+{
+ "chosen": "BTC_mark_h4_k1_b2_L1_q0.5_ct_c0",
+ "configs": {
+  "chosen": {
+   "L_s": 1.0,
+   "band": 2.0,
+   "combos": false,
+   "crossed": "trade",
+   "currency": "BTC",
+   "fair": "mark",
+   "h": 4.0,
+   "kappa": 1.0,
+   "q": 0.5
+  },
+  "kappa0": {
+   "L_s": 1.0,
+   "band": 2.0,
+   "combos": false,
+   "crossed": "trade",
+   "currency": "BTC",
+   "fair": "mark",
+   "h": 4.0,
+   "kappa": 0.0,
+   "q": 0.5
+  },
+  "kappa_alt": {
+   "L_s": 1.0,
+   "band": 2.0,
+   "combos": false,
+   "crossed": "trade",
+   "currency": "BTC",
+   "fair": "mark",
+   "h": 4.0,
+   "kappa": 1.0,
+   "q": 0.5
+  },
+  "other_source": {
+   "L_s": 1.0,
+   "band": 2.0,
+   "combos": false,
+   "crossed": "trade",
+   "currency": "BTC",
+   "fair": "ssvi",
+   "h": 4.0,
+   "kappa": 1.0,
+   "q": 0.5
+  }
+ },
+ "currency": "BTC",
+ "kappa0": "BTC_mark_h4_k0_b2_L1_q0.5_ct_c0",
+ "kappa_alt": "BTC_mark_h4_k1_b2_L1_q0.5_ct_c0",
+ "other_source": "BTC_ssvi_h4_k1_b2_L1_q0.5_ct_c0",
+ "other_source_rule": "grid",
+ "sizing": {
+  "G_ref": 9443820.086557308,
+  "Q": 1.0,
+  "V_ref": [
+   25579.376613448127,
+   68019.46302626254,
+   105924.03883417514
+  ],
+  "pos_lim": 10.0
+ },
+ "sizing_sha256": "2ca99b009c5f2a1760b308f5551473703ad40bb4b591eab4b58bfb9dde64ab4c"
+}

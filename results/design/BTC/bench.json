@@ -1,0 +1,49 @@
+{
+ "configs": [
+  {
+   "edge_ref": 1292894.1859784422,
+   "key": "BTC_ssvi_h2_k1_b1_L1_q0.5_ct_c0",
+   "n_days": 31,
+   "n_fills": 29503,
+   "pnl": -661006.1032092116,
+   "seconds": 141.98192302742973,
+   "settlement": 803.4271447341707
+  },
+  {
+   "edge_ref": 520129.75194733177,
+   "key": "BTC_mark_h2_k1_b1_L1_q0.5_ct_c0",
+   "n_days": 31,
+   "n_fills": 15266,
+   "pnl": -455127.1045173713,
+   "seconds": 116.83198635932058,
+   "settlement": 4408.772046121907
+  },
+  {
+   "edge_ref": 1720665.5345066544,
+   "key": "BTC_ssvi_h1_k3_b0.5_L1_q0.5_ct_c0",
+   "n_days": 31,
+   "n_fills": 53739,
+   "pnl": -1058635.297420989,
+   "seconds": 193.9806320220232,
+   "settlement": 4524.6629400032625
+  },
+  {
+   "edge_ref": 243607.5808798616,
+   "key": "BTC_mark_h4_k0_b2_L1_q0.5_ct_c0",
+   "n_days": 31,
+   "n_fills": 5288,
+   "pnl": -219516.42088721402,
+   "seconds": 91.69783198367804,
+   "settlement": 1100.2998062588488
+  }
+ ],
+ "gate_s": 120.0,
+ "grid_estimate_h": 8.57073699750532,
+ "max_config_s": 193.9806320220232,
+ "max_s_per_config_month": 190.46082216678488,
+ "month": "2024-12",
+ "n_days": 31,
+ "pass": false,
+ "processes": 4,
+ "wall_s": 195.99052992928773
+}

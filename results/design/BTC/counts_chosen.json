@@ -1,0 +1,72 @@
+{
+ "by_bucket_source": "markouts.parquet",
+ "key": "BTC_mark_h4_k1_b2_L1_q0.5_ct_c0",
+ "shares": {
+  "no_fit_hours": 0.0,
+  "not_quoted": {
+   "T_lt_2d": 0.340503906067829,
+   "limit": 0.0023662312424671443,
+   "no_fair": 0.003346224490974692,
+   "not_listed": 0.0032993747809936503,
+   "out_of_scope": 0.07513944741301891,
+   "stale": 0.0
+  },
+  "quoted": 0.5753448160047167,
+  "src_fair": {
+   "mark": 0.8199788656616082,
+   "mark_fallback": 0.18002113433839184
+  },
+  "src_und": {
+   "index": 0.9811047711401016,
+   "perp": 0.018895228859898375
+  },
+  "stale_ref_hours": 0.0007990867579908676,
+  "stale_und_hours": 0.0
+ },
+ "total": {
+  "crossed_by_bucket": {
+   "0": 10532,
+   "1": 4714,
+   "2": 428
+  },
+  "fills_by_bucket": {
+   "0": 39344,
+   "1": 15276,
+   "2": 1548
+  },
+  "held_sigma": 0,
+  "n_days": 365,
+  "no_curve_marks": 0,
+  "no_delivery": 0,
+  "no_fit_hours": 0,
+  "no_ref_fill": 0,
+  "no_spot_marks": 0,
+  "not_quoted": {
+   "T_lt_2d": 1591693,
+   "limit": 11061,
+   "no_fair": 15642,
+   "not_listed": 15423,
+   "out_of_scope": 351241,
+   "stale": 0
+  },
+  "orders": 4674522,
+  "perp_missing": 0,
+  "quoted": 2689462,
+  "src_fair": {
+   "mark": 2205302,
+   "mark_fallback": 484160
+  },
+  "src_und": {
+   "index": 2638644,
+   "perp": 50818
+  },
+  "stale_ref_hours": 7,
+  "stale_und_hours": 0,
+  "stale_und_marks": 0,
+  "unfitted_by_bucket": {
+   "0": 4441,
+   "1": 443,
+   "2": 129
+  }
+ }
+}

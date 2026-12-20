@@ -1,0 +1,18 @@
+{
+ "chosen": "BTC_mark_h4_k1_b2_L1_q0.5_ct_c0",
+ "chosen_row": {
+  "fill_days": 365,
+  "hac_t": -3.3772565123270737,
+  "key": "BTC_mark_h4_k1_b2_L1_q0.5_ct_c0",
+  "mean": -3462.8816130624946,
+  "n_days": 365,
+  "sd": 23727.426149395484,
+  "sum": -1263951.7887678104
+ },
+ "criterion": "max HAC t (5 lags) of mean daily pnl",
+ "excluded": [],
+ "fill_days_rule": ">= 95% of the grid maximum",
+ "max_fill_days": 365,
+ "n_configs": 54,
+ "n_eligible": 54
+}
