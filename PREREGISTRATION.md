@@ -9,7 +9,8 @@ this file and the spec differ in wording, this file states what is run.
 
 The holdout (2025-12-01 to 2026-11-30, 365 days) is retrospective: the author
 lived through it, so it is guarded, not blind. It is run once, by
-`scripts/run_holdout.py`, which reads only the frozen choices recorded here.
+`scripts/run_holdout.py`, which reads `frozen.json` (pinned by the lines of `HOLDOUT_UNLOCK`), never this
+document; this document records what is frozen and why.
 
 ## 0. What the design period showed, stated first
 
@@ -18,9 +19,18 @@ lived through it, so it is guarded, not blind. It is run once, by
   -50,714.
 - The chosen configuration: mean -3,463 per day, HAC t -3.38, total
   -1.26M over 365 days. Its spread edge was large and the rest took it back:
-  sum of `edge_ref` +2.38M, option fees 0.42M, hedge fees 0.51M, and a
-  negative theta + gamma sum (-0.60M), plus basis, volga and the other terms
-  (`attribution.csv`).
+  sum of `edge_ref` +2.38M. The largest negative terms in `attribution.csv`
+  are volga -1,400,616, delta + hedge -803,312 (delta +482,674, hedge
+  -1,285,986), theta + gamma -602,632 (theta +406,514, gamma -1,009,146),
+  hedge basis -245,027, hedge fees -514,100 and option fees -416,225
+  (vega +353,651, vanna +53,395, carry -22,574, residual -21,467, funding
+  -32,674, delivery fees -20,561, slippage -5,355, settlement +420).
+  **Neither secondary covers volga or delta/hedge**, so "plus short-gamma
+  carry" (+1,636 per day on design) and the total (-3,463 per day) differ by
+  about -5,100 per day of terms outside both secondaries.
+  **"Spread capture before inventory" may be overstated:** noise in the hourly
+  reference fit can inflate `edge_ref`, and the offsetting loss then lands in
+  volga and the vol terms rather than in the edge.
 - Selection: the highest HAC t of mean daily P&L, among configurations with
   at least 95% of the grid's maximum fill-days (365; all 54 are eligible, none
   excluded). **So the pick is the least bad of 54 losers.** The runner-up
@@ -80,19 +90,21 @@ The holdout refuses any other current code.
   daily P&L at holdout length (365): the HAC bound covers 0.900, against a
   threshold of 0.90 (switch only if below). **This is exactly on the line**
   (1,800 of 2,000), so HAC stays primary; a different seed could have gone
-  the other way. The weekly method (non-overlapping 7-day means from
-  2025-12-01, t-test; a tail under 7 days is folded into the last week) is
-  secondary and labelled. Coverage of the other endpoints is 0.912 (Q2
+  the other way. Because coverage is >= 0.90, HAC is retained and **no weekly
+  holdout bound is computed**; the weekly MDEs and the weekly size-corrected
+  critical value below are design diagnostics only. (The weekly design:
+  non-overlapping 7-day means from 2025-12-01, t-test.) Coverage of the other endpoints is 0.912 (Q2
   difference), 0.954 (Q3 difference), 0.995 and 0.986 (the two Q1
   secondaries); only Q1 decides the method, and the method applies to all
   endpoints.
 - **Size under skew** (iid resamples of the centred design values, 2000
   simulations, seed 0): the nominal HAC bound (critical value 1.645) has a
-  false-premium rate of 0.074. The size-corrected critical value is **1.878**.
+  false-positive rate of 0.074. The size-corrected critical value is **1.878**.
   The size-corrected bound is a labelled secondary column and does not decide.
   If Q1 says "edge exists" and the size-corrected bound is <= 0, RESULTS.md
-  says so in the headline. (Weekly: rate 0.069, critical value 1.903 versus
-  nominal 1.675.)
+  says so in the headline. (Weekly diagnostic: rate 0.069, critical value 1.903 versus
+  nominal 1.675; `infer.size_check` uses the first 364 days, 52 x 7, not the
+  folded 8-day last week.)
 - **delta = 652.18 per day** = 10% of the chosen configuration's design mean
   |daily sum of `edge_ref`| (6,521.78; `delta.csv`). delta_Q3 = delta.
 - **MDEs** (method-matched, 80% power, 5 lags, `power.csv`, HAC primary,
@@ -109,6 +121,8 @@ The holdout refuses any other current code.
   The Q1 MDE (2,549.5) is far above delta (652.2), so **Q1 "no evidence" is
   unreachable; the holdout can return "edge exists" or "underpowered"**. Q3's
   MDE (193.4) is below delta_Q3, so Q3's "underpowered" is unreachable.
+- Days with no data are dropped (NaN) in the holdout bound, while every MDE
+  above assumes all 365 days; missing days make the realised MDE larger.
 - Seeds: bootstrap seed 0 throughout; Q3 bootstrap 10,000 resamples, mean
   block 5, days resampled jointly for both series.
 
@@ -163,20 +177,27 @@ a. **A's holdout results were seen on 2026-12-19, before B was frozen.** They
    inventory-carry term, and so on Q1's total. B's holdout is therefore not
    blind with respect to the market's behaviour, and B's design choices were
    made by someone who knew how that year went for short option positions.
-b. **The `iv` caveat.** A's reference fit reads the print `iv` field
-   (`snapshot.clean` drops `iv <= 0`; `costs.spread_proxy` buckets by `iv`).
-   B's anti-goal tests pin only the flow, the fair and the quote: they do not
-   pin A's reference fit, so `iv` information can enter the `ssvi` reference
-   used for valuation and `edge_ref`. It does not enter a quote's fair value.
+b. **The `iv` caveat (it does enter).** A's reference fit reads the print `iv`
+   field (`snapshot.clean` drops `iv <= 0`; `costs.spread_proxy` buckets by
+   `iv`). So `iv` enters: the `ssvi` quoting fair, hence `other_source` (Q2's
+   ssvi side); the chosen mark configuration's ssvi fallback (18.0% of quotes,
+   `counts_chosen.json` `src_fair`); the sizing flow, which is priced at
+   ssvi (`select.py`); and the `ssvi` reference used for valuation and
+   `edge_ref`. B's anti-goal tests cover the flow, fair and quote code paths
+   only, not A's use of `iv` inside its fit.
 c. **Fill-rule assumptions (named).**
    - Tick ruling: off-grid prints are all combo legs; the share among
      non-combo prints is 0%, so no non-combo print is dropped for tick reasons.
    - Crossed fills are priced at the VWAP over the through-prints (the prints
      through our quote), with the taker fee, for min(resting, printed size).
+     **This departs from the spec**, which says the crossed side trades at
+     "that print's price".
    - A crossed side with nothing resting lets the other side's maker fill
      proceed.
-   - Limit rule: a side is withdrawn only if the position is past the limit
-     AND the fill would move it further from zero.
+   - Limit rule: a quote side is withdrawn when a full-size fill would END past
+     a limit AND move that quantity further from zero (`quote._breach`). It
+     applies to the instrument position (+-10), the bucket vega (V_ref) and
+     the total Gamma$ (G_ref); reducing a breach is allowed.
    - q = 0.5 at an equal price; L = 1 s.
    - The spec's optimistic and pessimistic flow assumptions (a quote strictly
      inside a print is at the front; takers a tighter quote would have
@@ -193,7 +214,15 @@ e. **Design-period amendments A-C were made after seeing the December-2024
    bench P&L** (`bench_before_fix.json` against `bench.json`), on design
    data only: A, no reference surface past the fitted range; B, sizing scaled
    by min(Q, m)/m; C, the markout sample. The sizing flow also excludes orders
-   past the fitted range, as it excludes combos.
+   past the fitted range, as it excludes combos. Effect on the four bench
+   configurations (P&L before -> after; `edge_ref` before -> after, USD):
+   ssvi_h2_k1_b1 -687,206 -> -661,006, 2.21M -> 1.29M; mark_h2_k1_b1
+   -231,519 -> -455,127, 1.21M -> 0.52M; ssvi_h1_k3_b0.5 -1,716,957 ->
+   -1,058,635, 2.78M -> 1.72M; mark_h4_k0_b2 +122,894 -> -219,516, 0.99M ->
+   0.24M. `edge_ref` fell 38-75% everywhere; P&L fell for the mark
+   configurations and rose for the two ssvi ones. The only positive bench
+   P&L became negative. The amendments removed phantom edge; they were not
+   tuned toward a positive result.
 f. **Leave-out theta and vol markouts run on a deterministic 5% sample of taker
    orders** (sha256(str(oid)) mod 20 == 0). Delta markouts use all fills.
    Per-fill means are reported; raw sampled sums are never shown beside edge.
@@ -206,6 +235,8 @@ i. **Weekly method tail.** A tail under 7 days is folded into the last week:
 j. **Re-reads.** After unlock, only `run_holdout.py`'s own ledger and guards
    prevent repeated reads of the holdout. It is run once and never rerun to
    change a result; any rerun is listed in RESULTS.md with its reason.
+   Pointing `--out` at a fresh directory would bypass the never-rerun ledger;
+   the run uses the default `results/`, and this is the only holdout run.
 k. **Mark IV gap.** Mark IV is NaN for prints in [day - 2h, day - 1h) (a known
    gap in the mark source's lookback). Affected fills get no mark-based edge
    (`edge_mark` uses `n_mark` as its denominator).
@@ -214,7 +245,14 @@ l. **Reproducing `design_code_sha256`.** It was computed on the run host, where
    differs from it only in comment text (identical values, identical `.py`).
    To reproduce the hash, check out A at 51164f8 and restore
    `configs/fees.yaml` from 431f46a.
-m. **No git on the run host.** The holdout and forward runs execute on a host
+m. **Sizing departs from the spec's wording.** The spec says V_ref uses the
+   "median design daily |vega| of taker flow". `select.py` takes the median over
+   days of the absolute NET signed vega of the day's taker flow per bucket
+   (buy and sell offset), which is smaller than a gross sum, so the limits are
+   tighter than the gross reading would give. G_ref is built the same way. The
+   limits rarely bind anyway (section 0), so Q3 is near-null (design mean
+   difference +0.95 per day).
+n. **No git on the run host.** The holdout and forward runs execute on a host
    without git; the Mac commit synced to it is recorded in RESULTS.md.
 
 ## 6. Reading guide
