@@ -14,14 +14,17 @@ fair value from the instrument's own mark, half-spread 4 vol points, inventory s
 
 The pre-registered Q1 verdict label is **"underpowered"**. The rule is: "edge exists" if the one-sided 95% HAC lower
 bound is above 0; otherwise "no evidence" if the minimum detectable effect (MDE) is at most delta, else
-"underpowered". The design MDE (2,550) is above delta (652), so this test could never have certified an edge of
-size delta, and "no evidence" was unreachable. That label says nothing about the sign here. The estimate is
+"underpowered". The design MDE (2,550) is above delta (652), so this test would usually fail to certify an edge of
+size delta: with the one-sided normal approximation that `infer.mde` uses (se = MDE / (1.645 + 0.842) = 1,025), power at
+delta is Phi(652 / 1,025 - 1.645), about 16%, and "no evidence" was unreachable. That label says nothing about the sign here. The estimate is
 decisively negative: the two-sided 95% CI on the mean is [-5,347, -2,379] (`sensitivity.csv`, chosen row), and
 the HAC t is -5.10. This is not a close call that more data might flip. It repeats the design year, where all 54 grid
 configurations lost money and the chosen one lost -3,463 per day (HAC t -3.38; rolling-origin estimate -3,163).
 
-The spread itself is real in the model: reference edge is positive and large. The inventory it leaves behind, and the
-cost of hedging it, take it back (decomposition below). Whether the reference edge is overstated by noise in the
+Reference edge is positive and large as measured against the `ssvi`/mark reference. The inventory it leaves behind,
+and the cost of hedging it, take it back (decomposition below). The forward check found the recorded book's mid
+above the `ssvi` reference by +2.1 vol points overall (+4.4 at short tenor, one day), so some of that edge may reflect
+the reference sitting below the market rather than a spread captured. Whether it is also overstated by noise in the
 hourly reference fit cannot be separated from the data here (see [Decomposition](#decomposition-of-the-q1-total)).
 
 ## Q1: does net P&L have positive mean? (the headline)
@@ -39,7 +42,7 @@ hourly reference fit cannot be separated from the data here (see [Decomposition]
 | design MDE, 80% power | 2,550 |
 | pre-registered verdict | **underpowered** |
 
-- Positive days: 108 of 365; median day -2,499. Worst day 2026-02-06 (-198,656); the two worst days together
+- Positive days: 108 of 365; median day -2,499 (daily statistics from `frozen_daily.parquet`). Worst day 2026-02-06 (-198,656); the two worst days together
   are -273,646 of the -1.41M total.
 - The terminal book (2026-11-30) is valued at the `ssvi` reference, as pre-registered. Liquidating it across
   h = 4 vol points instead (a labelled sensitivity, not the headline) gives -3,900 per day, lower bound -5,146.
@@ -52,14 +55,15 @@ hourly reference fit cannot be separated from the data here (see [Decomposition]
 `pnl = edge_ref + delta + gamma + theta + vega + vanna + volga + carry + residual + hedge + settlement + basis
 - fee_option - fee_hedge - slip_hedge - fee_delivery`, with the costs stored as positive numbers. `edge_ref` is
 `our_side * qty * (fair_ssvi - price) * S` at the fill: positive when we buy below or sell above the `ssvi`
-reference. The Greek terms are the held book's change in `ssvi` value between hourly marks; `hedge` is the perp
-hedge's P&L. Funding (-28,735) is reported and not netted, so it is not in the total.
+reference. The Greek terms are the held book's change in `ssvi` value, stepped at every event (fill, hedge, hourly mark); `hedge` is
+(coin balance + perp coin) x (S1 - S0): the perp hedge plus the revaluation of the coin balance, where premiums and
+fees accumulate. Funding (-28,735) is reported and not netted, so it is not in the total.
 
 | term | total over 365 days |
 |---|---:|
 | edge_ref | +1,776,458 |
 | delta (options) | +883,575 |
-| hedge (perp) | -2,187,194 |
+| hedge (perp + coin balance) | -2,187,194 |
 | gamma | +928,789 |
 | theta | -1,071,235 |
 | vega | -1,269,142 |
@@ -79,18 +83,22 @@ hedge's P&L. Funding (-28,735) is reported and not netted, so it is not in the t
 
 - **Fees take 0.83M of the 1.78M edge**: option fees 0.32M (so "spread capture before inventory" is +1.45M),
   hedge fees 0.48M, slippage and delivery fees 0.02M.
-- **Delta and hedge are one item.** The options' delta term (+0.88M) and the perp hedge (-2.19M) net to
-  **-1.30M**: the hedged-out delta exposure lost money on net. I have not decomposed this further (hedge timing and
+- **Delta and hedge are one item.** The options' delta term (+0.88M) and the hedge term (perp plus coin-balance revaluation, -2.19M) net to
+  **-1.30M**: the hedged delta exposure lost money on net; the coin balance, where premiums and fees accumulate, is
+  part of the hedge term. I have not decomposed this further (hedge timing and
   band, against the underlying moves in the figure's two jump episodes).
 - **Vega -1.27M, volga +0.46M**: the book carried vega that moved against it, partly offset by convexity in vol.
-  End-of-day vega is small (see the inventory figure), so this is intraday and overnight exposure that the daily
-  snapshot barely shows.
-- **Theta -1.07M against gamma +0.93M**: net -0.14M, small. The pre-registered label "short-gamma carry" for this
-  pair does not describe the sign of the book on this holdout (gamma positive, theta negative); it is a label for
-  the sum.
+  The 00:00 snapshot is the overnight position, so end-of-day vega is the exposure carried overnight: the three
+  buckets sum to +856 USD per vol point on average (long on 82% of days, 10th to 90th percentile -368 to +2,402),
+  with single-bucket peaks of 2.3k to 3.0k. At a vega term of -3.5k per day, a long book of that size could account
+  for a good part of it through overnight vol moves alone; I have not split the term into overnight and intraday.
+- **Theta -1.07M against gamma +0.93M**: net -0.14M, small. The book was net **long gamma** on this
+  holdout (gamma = q x 1/2 Gamma x dF^2, theta = q x Theta x dt, so a positive gamma term with a negative theta term
+  is a long-gamma book), the opposite of the design year (gamma -1.01M, theta +0.41M; PREREGISTRATION.md section 0).
+  The pre-registered label "short-gamma carry" is therefore a name for the sum, not the sign of the book.
 - Together: spread capture +1.45M; hedge costs and delivery fees -0.50M; delta plus hedge -1.30M; vega plus
-  volga plus vanna -0.84M; theta plus gamma -0.14M; the rest (carry, residual, settlement, basis) -0.08M. These
-  sum to -1.41M.
+  volga plus vanna -0.84M; theta plus gamma -0.14M; the rest (carry, residual, settlement, basis) -0.07M (-70,820). The
+  rounded pieces sum to -1.40M; unrounded they sum to -1,409,993.
 
 **The caveat that applies to the whole table.** Noise in the hourly reference fit can inflate `edge_ref`; the
 offsetting loss then lands in the vol terms and the hedge, not in the edge (PREREGISTRATION.md section 0). The
@@ -133,7 +141,7 @@ short 0.15-BTC put on that expiry then valued at -inf. Two consequences:
    there. The direction of that effect is unknown; given the ssvi run's mean of -10.4k per day it is small next to
    Q2's CI half-width of 3.8k, but it is not removed by the repair.
 
-The same cause hits the ETH sensitivity row: 6 NaN days (2026-04-17, 04-18, 05-23 to 05-26), n = 359. No BTC
+The ETH sensitivity row is the same cause class (zero dated-future closes in its fits): 6 NaN days (2026-04-17, 04-18, 05-23 to 05-26), n = 359. No BTC
 sensitivity row has a non-finite day. **Not fixed:** the fix is described, not applied (single-shot holdout). It is
 to keep a dated-future close only if it is positive and finite in A's `forward.py` and B's `_curve_inputs`; treat
 F <= 0 as stale in `market.forwards` and the reference marker; assert a finite P&L in `Accountant.close_day`. **A's
@@ -165,7 +173,7 @@ Chosen configuration with one thing changed; HAC 95% CIs; the paired difference 
 | eth | 359 | 45,815 | -2,276 | [-3,118, -1,435] | -5.30 |  |
 
 All eight rows are negative. Observations, not findings: giving ourselves the worst queue position at an equal price
-(q = 0) is less bad, not worse, with 31% fewer fills; withdrawing crossed sides instead of trading them is less bad
+(q = 0) is less bad, not worse, with 32% fewer fills; withdrawing crossed sides instead of trading them is less bad
 (+538 per day), consistent with crossed fills being a loss-making part of the fill rule; and 60 s latency adds fills
 and loses 2,237 per day more. The ETH row uses ETH sizing and a 10 ETH quote on its own 359 days; it is not paired.
 
@@ -190,7 +198,8 @@ Orders (taker orders in the store, after the exclusions): 3,210,506. Quoted: 1,7
 - **Fills on expiries not fitted in that hour's snapshot (unfitted):** 12,962 of 54,349 (23.9%); by bucket 11,452 of
   40,690 (28.1%), 1,150 of 12,014 (9.6%), 360 of 1,645 (21.9%). Their `ssvi` IV is A's `theta_at` interpolation or
   extrapolation.
-- Reference fits: 4 hours had no fit; the reference mark used a held value (a held sigma or a missing fit) in 249 of 8,760 hours (2.8%);
+- Reference fits: 4 hours had no fit; the reference mark used a fit from an earlier hour, or no fit, in 249 of 8,760 hours (2.8%) (`stale_ref_hours`; the
+  45,000 `held_sigma` marks are a separate counter);
   the underlying was never stale.
 - Maker fills 39,617; hedge trades 5,160.
 
@@ -287,8 +296,9 @@ mid-to-late August 2026) show large offsetting jumps in the delta and hedge band
 
 ![markout curve](results/holdout/BTC/figures/markout_curve.png)
 
-`markout_curve.png`: per-fill mean markout by expiry bucket at 1 m, 5 m, 60 m (delta, all fills) and H1, H2 (vol
-markout, 5% sample). The two shorter buckets lose more at 60 m than at 1 m and 5 m; the (30,120] bucket is positive at 60 m
+`markout_curve.png`: per-fill mean markout by expiry bucket at 1 m, 5 m, 60 m (delta, all fills) and H1, H2 (theta + vol
+markouts, 5% sample only). The plotted line joins two populations that are not comparable (all fills at 1/5/60 m,
+the 5% sample at H1/H2), so read the two groups separately, not as one curve. The two shorter buckets lose more at 60 m than at 1 m and 5 m; the (30,120] bucket is positive at 60 m
 and strongly negative at H1/H2 on 78 sampled fills.
 
 ![edge against adverse selection](results/holdout/BTC/figures/edge_vs_adverse.png)
@@ -300,7 +310,7 @@ peak in the central bucket; the markout is negative in four of the five buckets 
 
 `inventory_vega.png`: **end-of-day** net vega per expiry bucket through the year against +-V_ref (25,579, 68,019 and
 105,924). At the close the largest absolute vega is 9.0%, 4.4% and 2.6% of the limit in the three buckets (end-of-day
-gamma 8.6% of G_ref at most). Intraday excursions are not visible in this figure.
+gamma 8.6% of G_ref at most). The 00:00 snapshot is the overnight position; intraday excursions are not visible.
 
 ## Forward check: a sanity check, not a calibration
 
@@ -317,8 +327,10 @@ fills; 183 on the recorded day). It uses the frozen chosen configuration.
 | mid IV minus ssvi IV (vol points), all buckets | +2.11 mean, +0.28 median (SD 8.7) | 4,845 |
 | mid IV minus ssvi IV, shortest bucket | +4.35 mean, +2.26 median | 2,154 |
 
-What it suggests: most simulated fills (82%) are at prices inside the book that was actually displayed, which is
-where the optimistic front-of-queue assumption does its work, and being inside the book converted into a fill only
+What it suggests: 82% of the 112 comparable fills were priced better than the displayed best, so there was no
+displayed queue ahead of them; the front-of-queue assumption is not what carries those fills. The optimism is that a
+quote improving on the book is assumed to rest untouched until the print, judged against snapshots up to 5 minutes
+old (plus the fetch lag below). Being inside the book converted into a fill only
 0.2% of the time within five minutes. The recorded book's mid sits above A's `ssvi` reference by about 2 vol points
 on average (A's surface itself sits about 1.3 vol points above DVOL), more at short tenor, but the median is small
 and the mean is carried by a few large offsets. **One day proves little**: it is 245 snapshots of a single day,

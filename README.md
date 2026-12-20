@@ -7,10 +7,11 @@ sibling project [`../vol-surface`](../vol-surface) (A) as a library for surfaces
 **Verdict:** the strategy as specified **loses money out of sample**. On the BTC holdout (2025-12-01 to 2026-11-30,
 365 days) the chosen configuration lost a mean of 3,863 USD per day (two-sided 95% CI [-5,347, -2,379], HAC t -5.10),
 1.41M in total. The pre-registered Q1 label is "underpowered", because the test's minimum detectable effect (2,550)
-was above the effect size it was meant to certify (652), so it could never have certified an edge of that size. The
+was above the effect size it was meant to certify (652), so it would usually fail to certify an edge of that size (power at that size is about 16%). The
 label does not make the sign uncertain: the estimate is decisively negative, as it was on the design year, where all
-54 configurations lost money. The model's spread edge is positive and large; fees, hedging and inventory carry take
-it back. See [RESULTS.md](RESULTS.md) for the numbers and [PREREGISTRATION.md](PREREGISTRATION.md) for what was frozen
+54 configurations lost money. Reference edge is positive as measured against the ssvi/mark reference (the recorded book's mid sat about 2 vol
+points above that reference on the one forward day, so some of it may be reference offset); fees, hedging and
+inventory take it back. See [RESULTS.md](RESULTS.md) for the numbers and [PREREGISTRATION.md](PREREGISTRATION.md) for what was frozen
 before the holdout was unlocked. The design is in
 [the spec](docs/superpowers/specs/2026-12-19-options-mm-design.md).
 
@@ -36,7 +37,9 @@ Fill-rule assumptions first, because the result depends on them most.
 
 - **Optimistic: front of the queue.** A quote strictly inside a real print is assumed to have been first in line,
   and the taker size printed beyond our price is assumed to have traded with us instead. The forward check (RESULTS.md)
-  found 82% of simulated fills priced inside the displayed book, on one day of books.
+  found 82% of simulated fills priced better than the displayed best, so no displayed queue stood ahead of them; the
+  optimism is that an improving quote rests untouched until the print, judged against snapshots up to 5 minutes old
+  (one day of books).
 - **Pessimistic: missed flow.** Takers that a tighter quote would have attracted, but who did not trade at the real
   spread, are missed. The phantom never changes the flow. The forward check bounds this from above at 8.4% of the
   probes (one day).
@@ -89,12 +92,11 @@ Fill-rule assumptions first, because the result depends on them most.
 
 ## Reproduce
 
-Python 3.12 or later. `A` (`../vol-surface`) must be installed or on `PYTHONPATH`, and its data store must hold the
+Python 3.12 or later. `A` (`../vol-surface`) must be installed (the `pip install -e ../vol-surface` below), and its data store must hold the
 trade prints, candles and delivery prices (`VOLSURFACE_DATA`, A's default is `$HOME/vol-surface-data`).
 
 ```bash
 python -m venv .venv && .venv/bin/pip install -e ../vol-surface -e ".[dev,viz]"
-export PYTHONPATH=src:$HOME/vol-surface/src
 export VOLSURFACE_DATA=$HOME/vol-surface-data
 
 # design period 2024-12-01..2025-11-30 (stages: prepare flow sizing bench grid select rolling frozen markouts attribution)
