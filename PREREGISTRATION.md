@@ -219,7 +219,7 @@ e. **Design-period amendments A-C were made after seeing the December-2024
    ssvi_h2_k1_b1 -687,206 -> -661,006, 2.21M -> 1.29M; mark_h2_k1_b1
    -231,519 -> -455,127, 1.21M -> 0.52M; ssvi_h1_k3_b0.5 -1,716,957 ->
    -1,058,635, 2.78M -> 1.72M; mark_h4_k0_b2 +122,894 -> -219,516, 0.99M ->
-   0.24M. `edge_ref` fell 38-75% everywhere; P&L fell for the mark
+   0.24M. `edge_ref` fell 38-76% everywhere; P&L fell for the mark
    configurations and rose for the two ssvi ones. The only positive bench
    P&L became negative. The amendments removed phantom edge; they were not
    tuned toward a positive result.
@@ -235,7 +235,7 @@ i. **Weekly method tail.** A tail under 7 days is folded into the last week:
 j. **Re-reads.** After unlock, only `run_holdout.py`'s own ledger and guards
    prevent repeated reads of the holdout. It is run once and never rerun to
    change a result; any rerun is listed in RESULTS.md with its reason.
-   Pointing `--out` at a fresh directory would bypass the never-rerun ledger;
+   Pointing `--out` at a fresh directory holding copies of the design files would bypass the never-rerun ledger;
    the run uses the default `results/`, and this is the only holdout run.
 k. **Mark IV gap.** Mark IV is NaN for prints in [day - 2h, day - 1h) (a known
    gap in the mark source's lookback). Affected fills get no mark-based edge
