@@ -47,6 +47,55 @@
   }
  },
  "currency": "BTC",
+ "design_code_sha256": "0cf321ef08036080bf188eeb921c49bd80b4415ff203af7a6f0fb7841e8f7fa5",
+ "design_frozen_cfg": "SnapshotCfg(window_h=1, weight_cap=5.0, direction_aware=True)",
+ "eth_sizing_sha256": "6a2fa261c0fae2d26edbecbc6504e6bad8746e988a1217317a6a966e3d7f1383",
+ "inference": {
+  "alpha": 0.05,
+  "coverage": 0.9,
+  "coverage_mean_block": 5,
+  "coverage_n_sims": 2000,
+  "coverage_threshold": 0.9,
+  "crit_nominal": 1.644853626951472,
+  "crit_size_corrected": 1.8781559384403608,
+  "delta": 652.1781401674607,
+  "delta_q3": 652.1781401674607,
+  "delta_rule": "0.1 x mean |daily sum edge_ref| of the chosen configuration (design)",
+  "fpr_nominal": 0.074,
+  "lags": 5,
+  "mde": {
+   "q1_pnl": 2549.5155740832715,
+   "q2_diff": 3984.554933757904,
+   "q3_diff": 193.4413568439161,
+   "sec_carry": 1892.3936670802427,
+   "sec_spread": 4034.019678194359
+  },
+  "method": "hac",
+  "n_holdout": 365,
+  "power": 0.8,
+  "q2": "two-sided paired HAC (5 lags) 95% CI of daily pnl ssvi - mark (the ssvi and mark configurations of chosen / other_source, whichever is chosen); a claim only if it excludes 0",
+  "q2_mark": "BTC_mark_h4_k1_b2_L1_q0.5_ct_c0",
+  "q2_ssvi": "BTC_ssvi_h4_k1_b2_L1_q0.5_ct_c0",
+  "q3": {
+   "mde_endpoint": "q3_diff",
+   "mean_block": 5,
+   "n_boot": 10000,
+   "seed": 0
+  },
+  "secondary": {
+   "sec_carry": "plus short-gamma carry, which includes the variance premium: +edge_ref -fee_option -fee_hedge -slip_hedge +basis +theta +gamma",
+   "sec_spread": "spread capture before inventory: +edge_ref -fee_option"
+  },
+  "seed": 0,
+  "size_n_sims": 2000,
+  "tables_sha256": {
+   "coverage.csv": "ecadd89b10632b89f72e1d1eb18dbfa6262e16f76a583323bb72af02be7f3451",
+   "delta.csv": "7b8967b43c11dcc4ba785ea38afd4a4a2a9713574cb5a236d15b7044adc4833d",
+   "power.csv": "bf27c7d55647b92ebd626f8382473a689fe36fe4583844553d86bc082b005eb9",
+   "size.csv": "9463cb942f726e3b0894a91289852d97fdff55e3a1aa466e5fc587f839a21024"
+  },
+  "weekly": "non-overlapping 7-day means from the split's first day (a tail under 7 days folded into the last week: 365 days give 51 weeks of 7 and one of 8), t-test, MDE with m = n_holdout // 7"
+ },
  "kappa0": "BTC_mark_h4_k0_b2_L1_q0.5_ct_c0",
  "kappa_alt": "BTC_mark_h4_k1_b2_L1_q0.5_ct_c0",
  "other_source": "BTC_ssvi_h4_k1_b2_L1_q0.5_ct_c0",

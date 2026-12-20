@@ -1,0 +1,6 @@
+endpoint,n_design,n_holdout,mean_block,n_sims,seed,lags,coverage,threshold,decides_method
+q1_pnl,365,365,5,2000,0,5,0.9,0.9,True
+q2_diff,365,365,5,2000,0,5,0.912,0.9,False
+q3_diff,365,365,5,2000,0,5,0.9535,0.9,False
+sec_spread,365,365,5,2000,0,5,0.9945,0.9,False
+sec_carry,365,365,5,2000,0,5,0.9855,0.9,False

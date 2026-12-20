@@ -1,0 +1,3 @@
+endpoint,primary,method,n_holdout,n_sims,seed,crit_nominal,fpr,crit
+q1_pnl,True,hac,365,2000,0,1.644853626951472,0.074,1.8781559384403608
+q1_pnl,False,weekly,365,2000,0,1.67528495042491,0.069,1.9031353101059172
