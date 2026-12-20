@@ -1,0 +1,101 @@
+{
+ "calendar": {
+  "end": "2026-11-30",
+  "n": 365,
+  "start": "2025-12-01"
+ },
+ "method": "hac",
+ "q1": {
+  "crit_size_corrected": 1.8781559384403608,
+  "delta": 652.1781401674607,
+  "hac_t": -5.10139761689804,
+  "key": "BTC_mark_h4_k1_b2_L1_q0.5_ct_c0",
+  "lower": -5108.545606883475,
+  "lower_size_corrected": -5285.211944283657,
+  "mde": 2549.5155740832715,
+  "mean": -3862.993156166486,
+  "method": "hac",
+  "n": 365,
+  "sd": 14279.278206186405,
+  "sum": -1409992.5020007675,
+  "verdict": "underpowered"
+ },
+ "q1_liquidation": {
+  "adj": -13499.084150480196,
+  "h": 4.0,
+  "hac_t": -5.148694450174588,
+  "key": "BTC_mark_h4_k1_b2_L1_q0.5_ct_c0",
+  "label": "sensitivity: the terminal book liquidated across h (longs at sigma_ref - h, shorts at sigma_ref + h)",
+  "lower": -5145.902743843304,
+  "mean": -3899.9769483595833,
+  "n": 365,
+  "sd": 14287.071764862152,
+  "sum": -1423491.5861512478
+ },
+ "q2": {
+  "claim": true,
+  "diff": "ssvi - mark",
+  "hi": -2741.9626284264573,
+  "level": 0.95,
+  "lo": -10381.58424307736,
+  "mark": "BTC_mark_h4_k1_b2_L1_q0.5_ct_c0",
+  "mean": -6561.773435751908,
+  "n": 363,
+  "ssvi": "BTC_ssvi_h4_k1_b2_L1_q0.5_ct_c0",
+  "t": -3.366878690463278
+ },
+ "q3": {
+  "delta": 652.1781401674607,
+  "kappa0": "BTC_mark_h4_k0_b2_L1_q0.5_ct_c0",
+  "kappa_alt": "BTC_mark_h4_k1_b2_L1_q0.5_ct_c0",
+  "lower": 11.16735017151349,
+  "mde": 193.4413568439161,
+  "mean_diff": 72.25015110782131,
+  "method": "hac",
+  "n": 365,
+  "sd_ratio": 0.9961315607771685,
+  "sd_ratio_hi": 1.003148962262122,
+  "verdict": "no evidence"
+ },
+ "secondary": {
+  "sec_carry": {
+   "ci_hi": 3085.587485608327,
+   "ci_level": 0.95,
+   "ci_lo": 1216.6992164540948,
+   "hac_t": 4.511948159974279,
+   "label": "plus short-gamma carry, which includes the variance premium",
+   "lower": 1366.9331124418559,
+   "mde": 1892.3936670802427,
+   "mean": 2151.143351031211,
+   "n": 365,
+   "sd": 7470.202588902682,
+   "sum": 785167.323126392,
+   "terms": {
+    "basis": 1,
+    "edge_ref": 1,
+    "fee_hedge": -1,
+    "fee_option": -1,
+    "gamma": 1,
+    "slip_hedge": -1,
+    "theta": 1
+   }
+  },
+  "sec_spread": {
+   "ci_hi": 5027.202322900591,
+   "ci_level": 0.95,
+   "ci_lo": 2933.101994063387,
+   "hac_t": 7.450411784182001,
+   "label": "spread capture before inventory",
+   "lower": 3101.439960641153,
+   "mde": 4034.019678194359,
+   "mean": 3980.152158481989,
+   "n": 365,
+   "sd": 7523.452911914342,
+   "sum": 1452755.537845926,
+   "terms": {
+    "edge_ref": 1,
+    "fee_option": -1
+   }
+  }
+ }
+}

@@ -1,0 +1,703 @@
+{
+ "by_bucket_source": "markouts.parquet",
+ "runs": {
+  "BTC_mark_h4_k0_b2_L1_q0.5_ct_c0": {
+   "shares": {
+    "no_fit_hours": 0.00045662100456621003,
+    "not_quoted": {
+     "T_lt_2d": 0.3208603254440266,
+     "limit": 0.001235630769729133,
+     "no_fair": 0.008204002733525494,
+     "not_listed": 0.0053119352525738935,
+     "out_of_scope": 0.10557588118508422,
+     "stale": 1.8065688087796753e-05
+    },
+    "quoted": 0.5587941589269729,
+    "src_fair": {
+     "mark": 0.7689140317901998,
+     "mark_fallback": 0.23108596820980015
+    },
+    "src_und": {
+     "index": 0.9609684885050936,
+     "perp": 0.03903151149490639
+    },
+    "stale_ref_hours": 0.028424657534246577,
+    "stale_und_hours": 0.0
+   },
+   "total": {
+    "crossed_by_bucket": {
+     "0": 10960,
+     "1": 3239,
+     "2": 539
+    },
+    "fills_by_bucket": {
+     "0": 40708,
+     "1": 12029,
+     "2": 1643
+    },
+    "held_sigma": 44700,
+    "n_days": 365,
+    "no_curve_marks": 0,
+    "no_delivery": 0,
+    "no_fit_hours": 4,
+    "no_ref_fill": 0,
+    "no_spot_marks": 0,
+    "not_quoted": {
+     "T_lt_2d": 1030124,
+     "limit": 3967,
+     "no_fair": 26339,
+     "not_listed": 17054,
+     "out_of_scope": 338952,
+     "stale": 58
+    },
+    "orders": 3210506,
+    "perp_missing": 0,
+    "quoted": 1794012,
+    "src_fair": {
+     "mark": 1379441,
+     "mark_fallback": 414571
+    },
+    "src_und": {
+     "index": 1723989,
+     "perp": 70023
+    },
+    "stale_ref_hours": 249,
+    "stale_und_hours": 0,
+    "stale_und_marks": 0,
+    "unfitted_by_bucket": {
+     "0": 11466,
+     "1": 1153,
+     "2": 364
+    }
+   }
+  },
+  "BTC_mark_h4_k1_b2_L1_q0.5_ct_c0": {
+   "shares": {
+    "no_fit_hours": 0.00045662100456621003,
+    "not_quoted": {
+     "T_lt_2d": 0.3208603254440266,
+     "limit": 0.0012368766792524293,
+     "no_fair": 0.008204002733525494,
+     "not_listed": 0.0053119352525738935,
+     "out_of_scope": 0.10557588118508422,
+     "stale": 1.8065688087796753e-05
+    },
+    "quoted": 0.5587929130174496,
+    "src_fair": {
+     "mark": 0.7689135165506509,
+     "mark_fallback": 0.23108648344934918
+    },
+    "src_und": {
+     "index": 0.9609672866564698,
+     "perp": 0.03903271334353024
+    },
+    "stale_ref_hours": 0.028424657534246577,
+    "stale_und_hours": 0.0
+   },
+   "total": {
+    "crossed_by_bucket": {
+     "0": 10955,
+     "1": 3239,
+     "2": 538
+    },
+    "fills_by_bucket": {
+     "0": 40690,
+     "1": 12014,
+     "2": 1645
+    },
+    "held_sigma": 45000,
+    "n_days": 365,
+    "no_curve_marks": 0,
+    "no_delivery": 0,
+    "no_fit_hours": 4,
+    "no_ref_fill": 0,
+    "no_spot_marks": 0,
+    "not_quoted": {
+     "T_lt_2d": 1030124,
+     "limit": 3971,
+     "no_fair": 26339,
+     "not_listed": 17054,
+     "out_of_scope": 338952,
+     "stale": 58
+    },
+    "orders": 3210506,
+    "perp_missing": 0,
+    "quoted": 1794008,
+    "src_fair": {
+     "mark": 1379437,
+     "mark_fallback": 414571
+    },
+    "src_und": {
+     "index": 1723983,
+     "perp": 70025
+    },
+    "stale_ref_hours": 249,
+    "stale_und_hours": 0,
+    "stale_und_marks": 0,
+    "unfitted_by_bucket": {
+     "0": 11452,
+     "1": 1150,
+     "2": 360
+    }
+   }
+  },
+  "BTC_mark_h4_k1_b2_L1_q0.5_ct_c1": {
+   "shares": {
+    "no_fit_hours": 0.00045662100456621003,
+    "not_quoted": {
+     "T_lt_2d": 0.31873633909022847,
+     "limit": 0.0012377781343520544,
+     "no_fair": 0.008252367531715177,
+     "not_listed": 0.005388754420691191,
+     "out_of_scope": 0.10592227098255684,
+     "stale": 1.7862934011549925e-05
+    },
+    "quoted": 0.5604446269064447,
+    "src_fair": {
+     "mark": 0.7677023125357882,
+     "mark_fallback": 0.2322976874642118
+    },
+    "src_und": {
+     "index": 0.9607288757587648,
+     "perp": 0.03927112424123526
+    },
+    "stale_ref_hours": 0.028424657534246577,
+    "stale_und_hours": 0.0
+   },
+   "total": {
+    "crossed_by_bucket": {
+     "0": 11176,
+     "1": 3419,
+     "2": 564
+    },
+    "fills_by_bucket": {
+     "0": 41221,
+     "1": 12385,
+     "2": 1697
+    },
+    "held_sigma": 46200,
+    "n_days": 365,
+    "no_curve_marks": 0,
+    "no_delivery": 0,
+    "no_fit_hours": 4,
+    "no_ref_fill": 0,
+    "no_spot_marks": 0,
+    "not_quoted": {
+     "T_lt_2d": 1034920,
+     "limit": 4019,
+     "no_fair": 26795,
+     "not_listed": 17497,
+     "out_of_scope": 343924,
+     "stale": 58
+    },
+    "orders": 3246947,
+    "perp_missing": 0,
+    "quoted": 1819734,
+    "src_fair": {
+     "mark": 1397014,
+     "mark_fallback": 422720
+    },
+    "src_und": {
+     "index": 1748271,
+     "perp": 71463
+    },
+    "stale_ref_hours": 249,
+    "stale_und_hours": 0,
+    "stale_und_marks": 0,
+    "unfitted_by_bucket": {
+     "0": 11542,
+     "1": 1196,
+     "2": 379
+    }
+   }
+  },
+  "BTC_mark_h4_k1_b2_L1_q0.5_cw_c0": {
+   "shares": {
+    "no_fit_hours": 0.00045662100456621003,
+    "not_quoted": {
+     "T_lt_2d": 0.3208603254440266,
+     "limit": 0.0006512992033031553,
+     "no_fair": 0.008204002733525494,
+     "not_listed": 0.0053119352525738935,
+     "out_of_scope": 0.10557588118508422,
+     "stale": 1.8065688087796753e-05
+    },
+    "quoted": 0.5593784904933988,
+    "src_fair": {
+     "mark": 0.7685852347139688,
+     "mark_fallback": 0.2314147652860312
+    },
+    "src_und": {
+     "index": 0.9609368735689531,
+     "perp": 0.039063126431046924
+    },
+    "stale_ref_hours": 0.028424657534246577,
+    "stale_und_hours": 0.0
+   },
+   "total": {
+    "crossed_by_bucket": {
+     "0": 0,
+     "1": 0,
+     "2": 0
+    },
+    "fills_by_bucket": {
+     "0": 30421,
+     "1": 9106,
+     "2": 1114
+    },
+    "held_sigma": 37020,
+    "n_days": 365,
+    "no_curve_marks": 0,
+    "no_delivery": 0,
+    "no_fit_hours": 4,
+    "no_ref_fill": 0,
+    "no_spot_marks": 0,
+    "not_quoted": {
+     "T_lt_2d": 1030124,
+     "limit": 2091,
+     "no_fair": 26339,
+     "not_listed": 17054,
+     "out_of_scope": 338952,
+     "stale": 58
+    },
+    "orders": 3210506,
+    "perp_missing": 0,
+    "quoted": 1795888,
+    "src_fair": {
+     "mark": 1380293,
+     "mark_fallback": 415595
+    },
+    "src_und": {
+     "index": 1725735,
+     "perp": 70153
+    },
+    "stale_ref_hours": 249,
+    "stale_und_hours": 0,
+    "stale_und_marks": 0,
+    "unfitted_by_bucket": {
+     "0": 7642,
+     "1": 780,
+     "2": 207
+    }
+   }
+  },
+  "BTC_mark_h4_k1_b2_L1_q0_ct_c0": {
+   "shares": {
+    "no_fit_hours": 0.00045662100456621003,
+    "not_quoted": {
+     "T_lt_2d": 0.3208603254440266,
+     "limit": 0.0007406932115996669,
+     "no_fair": 0.008204002733525494,
+     "not_listed": 0.0053119352525738935,
+     "out_of_scope": 0.10557588118508422,
+     "stale": 1.8065688087796753e-05
+    },
+    "quoted": 0.5592890964851024,
+    "src_fair": {
+     "mark": 0.7688551075656563,
+     "mark_fallback": 0.23114489243434372
+    },
+    "src_und": {
+     "index": 0.9609718417398966,
+     "perp": 0.03902815826010344
+    },
+    "stale_ref_hours": 0.028424657534246577,
+    "stale_und_hours": 0.0
+   },
+   "total": {
+    "crossed_by_bucket": {
+     "0": 11011,
+     "1": 3276,
+     "2": 539
+    },
+    "fills_by_bucket": {
+     "0": 27723,
+     "1": 8159,
+     "2": 1318
+    },
+    "held_sigma": 38100,
+    "n_days": 365,
+    "no_curve_marks": 0,
+    "no_delivery": 0,
+    "no_fit_hours": 4,
+    "no_ref_fill": 0,
+    "no_spot_marks": 0,
+    "not_quoted": {
+     "T_lt_2d": 1030124,
+     "limit": 2378,
+     "no_fair": 26339,
+     "not_listed": 17054,
+     "out_of_scope": 338952,
+     "stale": 58
+    },
+    "orders": 3210506,
+    "perp_missing": 0,
+    "quoted": 1795601,
+    "src_fair": {
+     "mark": 1380557,
+     "mark_fallback": 415044
+    },
+    "src_und": {
+     "index": 1725522,
+     "perp": 70079
+    },
+    "stale_ref_hours": 249,
+    "stale_und_hours": 0,
+    "stale_und_marks": 0,
+    "unfitted_by_bucket": {
+     "0": 8700,
+     "1": 877,
+     "2": 301
+    }
+   }
+  },
+  "BTC_mark_h4_k1_b2_L1_q1_ct_c0": {
+   "shares": {
+    "no_fit_hours": 0.00045662100456621003,
+    "not_quoted": {
+     "T_lt_2d": 0.3208603254440266,
+     "limit": 0.0014007137815658965,
+     "no_fair": 0.008204002733525494,
+     "not_listed": 0.0053119352525738935,
+     "out_of_scope": 0.10557588118508422,
+     "stale": 1.8065688087796753e-05
+    },
+    "quoted": 0.5586290759151361,
+    "src_fair": {
+     "mark": 0.7689394150596438,
+     "mark_fallback": 0.23106058494035625
+    },
+    "src_und": {
+     "index": 0.960972566214771,
+     "perp": 0.03902743378522896
+    },
+    "stale_ref_hours": 0.028424657534246577,
+    "stale_und_hours": 0.0
+   },
+   "total": {
+    "crossed_by_bucket": {
+     "0": 10950,
+     "1": 3224,
+     "2": 538
+    },
+    "fills_by_bucket": {
+     "0": 40232,
+     "1": 11843,
+     "2": 1643
+    },
+    "held_sigma": 44700,
+    "n_days": 365,
+    "no_curve_marks": 0,
+    "no_delivery": 0,
+    "no_fit_hours": 4,
+    "no_ref_fill": 0,
+    "no_spot_marks": 0,
+    "not_quoted": {
+     "T_lt_2d": 1030124,
+     "limit": 4497,
+     "no_fair": 26339,
+     "not_listed": 17054,
+     "out_of_scope": 338952,
+     "stale": 58
+    },
+    "orders": 3210506,
+    "perp_missing": 0,
+    "quoted": 1793482,
+    "src_fair": {
+     "mark": 1379079,
+     "mark_fallback": 414403
+    },
+    "src_und": {
+     "index": 1723487,
+     "perp": 69995
+    },
+    "stale_ref_hours": 249,
+    "stale_und_hours": 0,
+    "stale_und_marks": 0,
+    "unfitted_by_bucket": {
+     "0": 11382,
+     "1": 1142,
+     "2": 360
+    }
+   }
+  },
+  "BTC_mark_h4_k1_b2_L5_q0.5_ct_c0": {
+   "shares": {
+    "no_fit_hours": 0.00045662100456621003,
+    "not_quoted": {
+     "T_lt_2d": 0.3208603254440266,
+     "limit": 0.0012633522566224762,
+     "no_fair": 0.008624497197638005,
+     "not_listed": 0.005649265256006374,
+     "out_of_scope": 0.10551825786963176,
+     "stale": 1.8065688087796753e-05
+    },
+    "quoted": 0.558066236287987,
+    "src_fair": {
+     "mark": 0.7526493365147139,
+     "mark_fallback": 0.24735066348528612
+    },
+    "src_und": {
+     "index": 0.9551698829307771,
+     "perp": 0.044830117069222936
+    },
+    "stale_ref_hours": 0.028424657534246577,
+    "stale_und_hours": 0.0
+   },
+   "total": {
+    "crossed_by_bucket": {
+     "0": 11329,
+     "1": 3396,
+     "2": 557
+    },
+    "fills_by_bucket": {
+     "0": 43090,
+     "1": 13084,
+     "2": 1794
+    },
+    "held_sigma": 45540,
+    "n_days": 365,
+    "no_curve_marks": 0,
+    "no_delivery": 0,
+    "no_fit_hours": 4,
+    "no_ref_fill": 0,
+    "no_spot_marks": 0,
+    "not_quoted": {
+     "T_lt_2d": 1030124,
+     "limit": 4056,
+     "no_fair": 27689,
+     "not_listed": 18137,
+     "out_of_scope": 338767,
+     "stale": 58
+    },
+    "orders": 3210506,
+    "perp_missing": 0,
+    "quoted": 1791675,
+    "src_fair": {
+     "mark": 1348503,
+     "mark_fallback": 443172
+    },
+    "src_und": {
+     "index": 1711354,
+     "perp": 80321
+    },
+    "stale_ref_hours": 249,
+    "stale_und_hours": 0,
+    "stale_und_marks": 0,
+    "unfitted_by_bucket": {
+     "0": 11977,
+     "1": 1207,
+     "2": 381
+    }
+   }
+  },
+  "BTC_mark_h4_k1_b2_L60_q0.5_ct_c0": {
+   "shares": {
+    "no_fit_hours": 0.00045662100456621003,
+    "not_quoted": {
+     "T_lt_2d": 0.3208603254440266,
+     "limit": 0.0015187637088982236,
+     "no_fair": 0.00975889781859931,
+     "not_listed": 0.006481532817568321,
+     "out_of_scope": 0.10534694531017852,
+     "stale": 1.7442733326148588e-05
+    },
+    "quoted": 0.5560160921674029,
+    "src_fair": {
+     "mark": 0.7123595241256337,
+     "mark_fallback": 0.2876404758743662
+    },
+    "src_und": {
+     "index": 0.9369242947006122,
+     "perp": 0.06307570529938776
+    },
+    "stale_ref_hours": 0.028424657534246577,
+    "stale_und_hours": 0.0
+   },
+   "total": {
+    "crossed_by_bucket": {
+     "0": 13494,
+     "1": 4533,
+     "2": 827
+    },
+    "fills_by_bucket": {
+     "0": 53773,
+     "1": 17816,
+     "2": 2676
+    },
+    "held_sigma": 48960,
+    "n_days": 365,
+    "no_curve_marks": 0,
+    "no_delivery": 0,
+    "no_fit_hours": 4,
+    "no_ref_fill": 0,
+    "no_spot_marks": 0,
+    "not_quoted": {
+     "T_lt_2d": 1030124,
+     "limit": 4876,
+     "no_fair": 31331,
+     "not_listed": 20809,
+     "out_of_scope": 338217,
+     "stale": 56
+    },
+    "orders": 3210506,
+    "perp_missing": 0,
+    "quoted": 1785093,
+    "src_fair": {
+     "mark": 1271628,
+     "mark_fallback": 513465
+    },
+    "src_und": {
+     "index": 1672497,
+     "perp": 112596
+    },
+    "stale_ref_hours": 249,
+    "stale_und_hours": 0,
+    "stale_und_marks": 0,
+    "unfitted_by_bucket": {
+     "0": 13585,
+     "1": 1457,
+     "2": 463
+    }
+   }
+  },
+  "BTC_ssvi_h4_k1_b2_L1_q0.5_ct_c0": {
+   "shares": {
+    "no_fit_hours": 0.00045662100456621003,
+    "not_quoted": {
+     "T_lt_2d": 0.3208603254440266,
+     "limit": 0.008047329610970981,
+     "no_fair": 0.017946080773560306,
+     "not_listed": 0.0053119352525738935,
+     "out_of_scope": 0.10402378939643782,
+     "stale": 0.0005142491557405593
+    },
+    "quoted": 0.5432962903666899,
+    "src_fair": {
+     "ssvi": 1.0
+    },
+    "src_und": {
+     "index": 0.9621139328172011,
+     "perp": 0.037886067182798855
+    },
+    "stale_ref_hours": 0.028424657534246577,
+    "stale_und_hours": 0.0
+   },
+   "total": {
+    "crossed_by_bucket": {
+     "0": 26167,
+     "1": 8103,
+     "2": 1876
+    },
+    "fills_by_bucket": {
+     "0": 80868,
+     "1": 25574,
+     "2": 5094
+    },
+    "held_sigma": 49381,
+    "n_days": 365,
+    "no_curve_marks": 0,
+    "no_delivery": 0,
+    "no_fit_hours": 4,
+    "no_ref_fill": 0,
+    "no_spot_marks": 0,
+    "not_quoted": {
+     "T_lt_2d": 1030124,
+     "limit": 25836,
+     "no_fair": 57616,
+     "not_listed": 17054,
+     "out_of_scope": 333969,
+     "stale": 1651
+    },
+    "orders": 3210506,
+    "perp_missing": 0,
+    "quoted": 1744256,
+    "src_fair": {
+     "ssvi": 1744256
+    },
+    "src_und": {
+     "index": 1678173,
+     "perp": 66083
+    },
+    "stale_ref_hours": 249,
+    "stale_und_hours": 0,
+    "stale_und_marks": 0,
+    "unfitted_by_bucket": {
+     "0": 21941,
+     "1": 2222,
+     "2": 700
+    }
+   }
+  },
+  "ETH_mark_h4_k1_b2_L1_q0.5_ct_c0": {
+   "shares": {
+    "no_fit_hours": 0.02317351598173516,
+    "not_quoted": {
+     "T_lt_2d": 0.42908804671253414,
+     "limit": 0.0004187125035953277,
+     "no_fair": 0.04402335626706985,
+     "not_listed": 0.010437904553912098,
+     "out_of_scope": 0.08349814570176979,
+     "stale": 0.006031241807107167
+    },
+    "quoted": 0.4265025924540116,
+    "src_fair": {
+     "mark": 0.7273074501448731,
+     "mark_fallback": 0.272692549855127
+    },
+    "src_und": {
+     "index": 0.9136938598297332,
+     "perp": 0.08630614017026686
+    },
+    "stale_ref_hours": 0.20376712328767124,
+    "stale_und_hours": 0.0
+   },
+   "total": {
+    "crossed_by_bucket": {
+     "0": 11239,
+     "1": 2485,
+     "2": 254
+    },
+    "fills_by_bucket": {
+     "0": 36663,
+     "1": 8349,
+     "2": 803
+    },
+    "held_sigma": 2049754,
+    "n_days": 365,
+    "no_curve_marks": 0,
+    "no_delivery": 0,
+    "no_fit_hours": 203,
+    "no_ref_fill": 0,
+    "no_spot_marks": 0,
+    "not_quoted": {
+     "T_lt_2d": 674305,
+     "limit": 658,
+     "no_fair": 69182,
+     "not_listed": 16403,
+     "out_of_scope": 131216,
+     "stale": 9478
+    },
+    "orders": 1571484,
+    "perp_missing": 0,
+    "quoted": 670242,
+    "src_fair": {
+     "mark": 487472,
+     "mark_fallback": 182770
+    },
+    "src_und": {
+     "index": 612396,
+     "perp": 57846
+    },
+    "stale_ref_hours": 1785,
+    "stale_und_hours": 0,
+    "stale_und_marks": 0,
+    "unfitted_by_bucket": {
+     "0": 14051,
+     "1": 2332,
+     "2": 352
+    }
+   }
+  }
+ }
+}
