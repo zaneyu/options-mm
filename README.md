@@ -92,11 +92,13 @@ Fill-rule assumptions first, because the result depends on them most.
 
 ## Reproduce
 
-Python 3.12 or later. `A` (`../vol-surface`) must be installed (the `pip install -e ../vol-surface` below), and its data store must hold the
+Python 3.12 or later. `A` (`../vol-surface`, at commit 51164f8) is used from source through `PYTHONPATH`, not pip-installed (A's
+package metadata asks for Python 3.13; the runs used 3.12). Its data store must hold the
 trade prints, candles and delivery prices (`VOLSURFACE_DATA`, A's default is `$HOME/vol-surface-data`).
 
 ```bash
-python -m venv .venv && .venv/bin/pip install -e ../vol-surface -e ".[dev,viz]"
+python -m venv .venv && .venv/bin/pip install -e ".[dev,viz]"
+export PYTHONPATH=src:../vol-surface/src
 export VOLSURFACE_DATA=$HOME/vol-surface-data
 
 # design period 2024-12-01..2025-11-30 (stages: prepare flow sizing bench grid select rolling frozen markouts attribution)
