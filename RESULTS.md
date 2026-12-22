@@ -21,11 +21,12 @@ decisively negative: the two-sided 95% CI on the mean is [-5,347, -2,379] (`sens
 the HAC t is -5.10. This is not a close call that more data might flip. It repeats the design year, where all 54 grid
 configurations lost money and the chosen one lost -3,463 per day (HAC t -3.38; rolling-origin estimate -3,163).
 
-Reference edge is positive and large as measured against the `ssvi`/mark reference. The inventory it leaves behind,
-and the cost of hedging it, take it back (decomposition below). The forward check found the recorded book's mid
-above the `ssvi` reference by +2.1 vol points overall (+4.4 at short tenor, one day), so some of that edge may reflect
-the reference sitting below the market rather than a spread captured. Whether it is also overstated by noise in the
-hourly reference fit cannot be separated from the data here (see [Decomposition](#decomposition-of-the-q1-total)).
+Reference edge is positive and large as measured against the model's `ssvi` reference. In the accounts, inventory and
+the cost of hedging it take it back (decomposition below). **Do not read it as spread captured.** On 24 days with real
+quotes, twelve of them in this holdout, the reference credits the saved fills with +31.1 USD each and the order book
+just before each fill gives -3.4 [-9.0, +2.0]. The pre-registered reading is unresolved: no evidence of a positive
+average edge against the market
+([historical quote check](#historical-quote-check-is-the-design-and-holdout-edge-real)).
 
 ## Q1: does net P&L have positive mean? (the headline)
 
@@ -81,7 +82,7 @@ fees accumulate. Funding (-28,735) is reported and not netted, so it is not in t
 
 (The identity residual is -1.9e-7.) What eats the spread:
 
-- **Fees take 0.83M of the 1.78M edge**: option fees 0.32M (so "spread capture before inventory" is +1.45M),
+- **Fees take 0.83M of the 1.78M edge**: option fees 0.32M (so what the tables call "spread capture before inventory" is +1.45M),
   hedge fees 0.48M, slippage and delivery fees 0.02M.
 - **Delta and hedge are one item.** The options' delta term (+0.88M) and the hedge term (perp plus coin-balance revaluation, -2.19M) net to
   **-1.30M**: the hedged delta exposure lost money on net; the coin balance, where premiums and fees accumulate, is
@@ -96,14 +97,15 @@ fees accumulate. Funding (-28,735) is reported and not netted, so it is not in t
   holdout (gamma = q x 1/2 Gamma x dF^2, theta = q x Theta x dt, so a positive gamma term with a negative theta term
   is a long-gamma book), the opposite of the design year (gamma -1.01M, theta +0.41M; PREREGISTRATION.md section 0).
   The pre-registered label "short-gamma carry" is therefore a name for the sum, not the sign of the book.
-- Together: spread capture +1.45M; hedge costs and delivery fees -0.50M; delta plus hedge -1.30M; vega plus
+- Together: reference edge less option fees +1.45M; hedge costs and delivery fees -0.50M; delta plus hedge -1.30M; vega plus
   volga plus vanna -0.84M; theta plus gamma -0.14M; the rest (carry, residual, settlement, basis) -0.07M (-70,820). The
   rounded pieces sum to -1.40M; unrounded they sum to -1,409,993.
 
 **The caveat that applies to the whole table.** Noise in the hourly reference fit can inflate `edge_ref`; the
 offsetting loss then lands in the vol terms and the hedge, not in the edge (PREREGISTRATION.md section 0). The
 decomposition cannot tell "we captured a real spread and inventory took it back" from "part of the edge was fit
-noise". The markouts below point toward adverse selection in addition (negative markouts at every horizon in the
+noise". The [historical quote check](#historical-quote-check-is-the-design-and-holdout-edge-real) measures the gap between the
+reference and the market at the moments the strategy was filled, on 24 days: it is as large as the whole edge. The markouts below point toward adverse selection in addition (negative markouts at every horizon in the
 two shorter buckets), but they are different populations (below).
 
 ### Secondary estimates (each with a HAC CI; neither is a claim)
@@ -144,8 +146,10 @@ short 0.15-BTC put on that expiry then valued at -inf. Two consequences:
 The ETH sensitivity row is the same cause class (zero dated-future closes in its fits): 6 NaN days (2026-04-17, 04-18, 05-23 to 05-26), n = 359. No BTC
 sensitivity row has a non-finite day. **Not fixed:** the fix is described, not applied (single-shot holdout). It is
 to keep a dated-future close only if it is positive and finite in A's `forward.py` and B's `_curve_inputs`; treat
-F <= 0 as stale in `market.forwards` and the reference marker; assert a finite P&L in `Accountant.close_day`. **A's
-own hourly fits for 2026-04-11 10:00 to 04-12 00:00 may carry the same glitch; I have not checked.**
+F <= 0 as stale in `market.forwards` and the reference marker; assert a finite P&L in `Accountant.close_day`. **A has
+since fixed its side** (`vol-surface` `a897ca6`) and audited its own holdout: the same 15 hours were affected, 30-day
+implied vol moved by at most 0.02 points in any affected BTC hour, and none of A's decisions changed. B's results still use the pinned,
+unfixed version.
 
 ## Q3: does inventory skew help? (kappa = 1 against kappa = 0)
 
@@ -314,7 +318,7 @@ gamma 8.6% of G_ref at most). The 00:00 snapshot is the overnight position; intr
 
 ## Forward check: a sanity check, not a calibration
 
-`results/forward/BTC/`. The recorder of real order books started on 2026-12-19, so the books exist for one day only:
+`results/forward/BTC/`. The recorder of real order books started on 2026-12-19, so books existed for one day when this check ran:
 245 of 288 five-minute snapshots. Trades were replayed for 2026-12-01 to 2026-12-19 (19 days, 11,206 simulated
 fills; 183 on the recorded day). It uses the frozen chosen configuration.
 
@@ -328,7 +332,8 @@ fills; 183 on the recorded day). It uses the frozen chosen configuration.
 | mid IV minus ssvi IV, shortest bucket | +4.35 mean, +2.26 median | 2,154 |
 
 What it suggests: 82% of the 112 comparable fills were priced better than the displayed best, so there was no
-displayed queue ahead of them; the front-of-queue assumption is not what carries those fills. The optimism is that a
+displayed queue ahead of them (on the 24 days of real quotes below, 39% of maker fills were at the best price, where
+there is a queue); the front-of-queue assumption is not what carries those fills. The optimism is that a
 quote improving on the book is assumed to rest untouched until the print, judged against snapshots up to 5 minutes
 old (plus the fetch lag below). Being inside the book converted into a fill only
 0.2% of the time within five minutes. The recorded book's mid sits above A's `ssvi` reference by about 2 vol points
@@ -338,11 +343,88 @@ and the mean is carried by a few large offsets. **One day proves little**: it is
 to the 5-minute boundary and fetches the books a few seconds later, so a snapshot shows the book slightly after its
 `ts`; this is not corrected.
 
+## Second forward check: is the edge real?
+
+Pre-registered in [docs/forward-extension.md](docs/forward-extension.md) (`f5f995e`) before the data was read. It takes
+the simulated fills of the next two complete recorded days, 2026-12-20 and 12-21, and values each against the mid of
+the recorded Deribit book instead of the model's `ssvi` reference. Same frozen configuration and code.
+
+| USD per fill, before fees | against `ssvi` | against the recorded mid | fills |
+|---|---:|---:|---:|
+| **12-20 and 12-21 (primary)** | +36.0 [23.7, 49.3] | **-5.7 [-13.2, +2.1]** | 281 |
+| 12-20 | +27.2 [18.7, 35.6] | -9.4 [-23.6, +8.3] | 117 |
+| 12-21 | +42.2 [22.6, 61.5] | -3.0 [-8.1, +1.8] | 164 |
+| 12-19 (seen when the measure was written, not pooled) | +33.7 [25.2, 42.2] | -4.0 [-7.3, -0.9] | 112 |
+
+Brackets are 95% intervals from resampling whole UTC hours (43 hours on the two new days).
+
+- **Pre-registered reading: unresolved.** The interval includes 0, so the sign of the edge against the book is not
+  settled.
+- **Descriptive:** the model reference credits these fills with 41.7 USD more than the recorded mid does [25.6, 58.2].
+  About 35 of that is there against the snapshot before the fill alone, where the mean edge is +1.3 (no interval was
+  computed). The other 7 comes from the snapshot after it, where the mean is -8.2, so it is movement between the two
+  snapshots rather than reference error. The 35 mixes fit error, an hourly fit and a snapshot that are both slightly old,
+  and the tendency to be filled where the reference is most wrong.
+- After the option fee the edge against the book is -11.7 [-19.3, -3.7].
+- **The first check's measures** (12-20, 12-21): 84% and 76% of fills beat the displayed best, 6.9% and 8.0% of quotes
+  sat inside the book, the missed-flow bound is 6.9% and 8.0%, and the book's mid is above `ssvi` by 2.4 and 2.3 vol
+  points on average (median 0.4 and 0.3). Beating the displayed best is not a sign of a good fill: 223 of 282 did, but
+  only 75 of 281 had a positive edge against the mid.
+
+Limits: two days, simulated fills, and mids up to 5 minutes from the fill. One of the 282 fills had no two-sided book
+on both sides and is left out (71 of 183 on 12-19, when the recorder started at 03:35). The replay reproduced all 11,206
+fills of the first check (compared on the run host). It includes one of A's zero-price hours, 2026-12-05 09:00. Numbers: `results/forward_extension/BTC/summary.json`.
+
+## Historical quote check: is the design and holdout edge real?
+
+Pre-registered in [docs/tardis-check.md](docs/tardis-check.md) (`96afddb`, amended before scoring in `eacbbf2`). It
+values the fills the chosen configuration already produced in the design and holdout runs against the real top of book
+just before each print, on the first day of each month from 2024-12 to 2026-11. Nothing was simulated again. Twelve of
+the 24 days are in the holdout, so for them this is a post-hoc explanation of a used holdout, not a new test of it.
+Quotes: Tardis.dev's free first-of-month files; the licence allows statistics only, so no quotes are in this repository.
+
+| USD per fill, before fees | against `ssvi` | against the real mid just before | fills |
+|---|---:|---:|---:|
+| **all 24 days (primary)** | +31.1 [25.4, 35.8] | **-3.4 [-9.0, +2.0]** | 2,792 |
+| 12 design days | +28.1 [17.9, 36.9] | -2.0 [-6.9, +4.2] | 1,192 |
+| 12 holdout days | +33.3 [27.5, 38.2] | -4.5 [-13.6, +4.1] | 1,600 |
+| maker fills only | +19.2 [16.0, 22.7] | -1.2 [-8.7, +5.7] | 1,979 |
+| crossed fills only | +60.0 [44.7, 73.3] | -8.7 [-14.2, -4.1] | 813 |
+
+Brackets are 95% intervals from resampling whole days.
+
+- **Pre-registered reading: unresolved.** The interval includes 0. There is no evidence of an edge against the market,
+  and its upper end is 2 USD per fill where the simulator reported 31.
+- **The gap is 34.5 USD per fill [25.3, 43.1],** about the size of the whole reported edge. No information from after the
+  fill enters it. It is the distance between the hourly `ssvi` reference and the market at the moments the strategy was
+  filled, so it includes stale fits and the tendency to trade where the model is most wrong.
+- **After the option fee the edge is negative:** -9.6 [-15.3, -4.0].
+- **Against later mids** (not delta-hedged, and including the edge at the fill):
+
+  | USD per fill | at the fill | 60 s later | 300 s later |
+  |---|---:|---:|---:|
+  | all | -3.4 [-9.0, +2.0] | -8.0 [-12.4, -3.2] | -8.9 [-14.4, -2.4] |
+  | maker | -1.2 [-8.7, +5.7] | -12.5 [-18.7, -6.4] | -14.3 [-21.4, -6.5] |
+  | crossed | -8.7 [-14.2, -4.1] | +3.1 [-0.5, +8.1] | +4.4 [+0.1, +10.2] |
+
+  On average the price moves against the maker fills and towards the crossed ones.
+- **Where maker fills stood in the book just before the print** (1,979): 41% at or beyond the opposite best price, 19%
+  inside the spread, 39% at the best price, 1% behind it. Possible causes of the 41%, not separated here: the model
+  priced the option past the market, its inputs were stale, or the market moved within the 1 s latency.
+
+So "it earned a spread and inventory took it back" is a statement about the model's own accounts, not about the market.
+This does not change the holdout P&L.
+
+Limits: first days of months only, 24 resampling units; 152 of 2,944 fills are left out because the last book before
+them was missing or one-sided, even if an earlier one had both sides (a rule the plan's amendment set before scoring); the fills are the simulator's. Numbers: `results/tardis_check/BTC/summary.json`.
+
 ## Provenance and reruns
 
 - The holdout ran **once** (finished 2026-12-20 08:31 UTC) and was not rerun; no number above was changed after
-  seeing it. Committed in `ff85611`. The forward check ran once (`365d725`).
-- Both runs executed on a host without git (`git_head` is "no-git" in their `summary.json`). The Mac commit synced
+  seeing it. Committed in `ff85611`. The first forward check ran once (`365d725`), and so did the
+  second (plan `f5f995e`). The historical quote check was scored once (`eacbbf2`) on the same host, where the saved
+  fills are; they are not committed.
+- The holdout and first forward runs executed on a host without git (`git_head` is "no-git" in their `summary.json`). The Mac commit synced
   to that host was `f9eaaec`. The code hash recorded, `design_code_sha256` `0cf321ef...`, equals the one frozen on
   design: reproducing it needs `vol-surface` at `51164f8` plus `configs/fees.yaml` from `vol-surface` commit
   `431f46a` (the two differ only in comments; PREREGISTRATION.md 5l).

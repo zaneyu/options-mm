@@ -39,7 +39,7 @@ the book, not the flow they would have attracted.
 ## Amendment, 2026-12-22, before scoring
 
 A review of the script, made while the files were downloading and before any fill was valued, changed three things. The
-primary measure is the same.
+primary formula is the same; the third point changes which fills it covers.
 
 - **Place in the book is reported for maker fills only,** as counts. A crossed fill is a take at the print's own price,
   so it sits at the far side of the book, and has a negative edge against the mid, almost by construction. Crossed fills
