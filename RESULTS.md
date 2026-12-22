@@ -21,8 +21,23 @@ decisively negative: the two-sided 95% CI on the mean is [-5,347, -2,379] (`sens
 the HAC t is -5.10. This is not a close call that more data might flip. It repeats the design year, where all 54 grid
 configurations lost money and the chosen one lost -3,463 per day (HAC t -3.38; rolling-origin estimate -3,163).
 
-Reference edge is positive and large as measured against the model's `ssvi` reference. In the accounts, inventory and
-the cost of hedging it take it back (decomposition below). **Do not read it as spread captured.** On 24 days with real
+Reference edge is positive and large as measured against the model's `ssvi` reference, and the accounts then lose it
+(decomposition below). That is not evidence that a spread was earned and then lost to inventory. Day by day, `edge_ref`
+and the vega term move against each other:
+
+| correlation of daily `edge_ref` and vega | holdout, raw | holdout, fill count held fixed | design, raw | design, fill count held fixed |
+|---|---:|---:|---:|---:|
+| chosen run (mark) | -0.72 | -0.47 | -0.49 | -0.18 |
+| ssvi run | -0.91 | -0.60 | -0.73 | -0.42 |
+
+"Fill count held fixed" is the partial correlation given the day's number of fills. In the chosen holdout run the same
+partial correlations for delta, gamma, theta, vanna and volga are within ±0.19 (the raw ones are larger, from -0.38 to
++0.34). The booked edge and the vega loss look like the same reference-fit error, booked at the fill and then reversed.
+The correlation is measured; the cause is not established. The design year is a weaker case: with fill count held fixed,
+volga (-0.71) and the residual (+0.82) move with `edge_ref` far more than vega does in the chosen run. (Computed from
+`frozen_daily.parquet` and `grid_daily.parquet`; the ssvi holdout run uses 363 days, see Q2.)
+
+**Do not read it as spread captured.** On 24 days with real
 quotes, twelve of them in this holdout, the reference credits the saved fills with +31.1 USD each and the order book
 just before each fill gives -3.4 [-9.0, +2.0]. The pre-registered reading is unresolved: no evidence of a positive
 average edge against the market
@@ -199,6 +214,10 @@ Orders (taker orders in the store, after the exclusions): 3,210,506. Quoted: 1,7
 - **Crossed fills: 14,732 of 54,349 (27.1%)**, priced at the VWAP over the through-prints with the taker fee (a
   departure from the spec, PREREGISTRATION.md 5c). By bucket (<=7 d / 7-30 d / 30-120 d): 10,955 of 40,690, 3,239
   of 12,014, 538 of 1,645.
+- **The crossed-fill price is an optimistic assumption.** A crossed fill gets the print's price, which is right only if
+  the offer behind the print was resting before our quote. If it arrived later, it would have hit our resting quote at
+  our own price, which is worse for us. The effect has not been measured; the `crossed_withdraw` row removes the crossed
+  side altogether and so does not measure it. The crossed rows of the historical quote check use the same prices.
 - **Fills on expiries not fitted in that hour's snapshot (unfitted):** 12,962 of 54,349 (23.9%); by bucket 11,452 of
   40,690 (28.1%), 1,150 of 12,014 (9.6%), 360 of 1,645 (21.9%). Their `ssvi` IV is A's `theta_at` interpolation or
   extrapolation.
@@ -331,11 +350,12 @@ fills; 183 on the recorded day). It uses the frozen chosen configuration.
 | mid IV minus ssvi IV (vol points), all buckets | +2.11 mean, +0.28 median (SD 8.7) | 4,845 |
 | mid IV minus ssvi IV, shortest bucket | +4.35 mean, +2.26 median | 2,154 |
 
-What it suggests: 82% of the 112 comparable fills were priced better than the displayed best, so there was no
-displayed queue ahead of them (on the 24 days of real quotes below, 39% of maker fills were at the best price, where
-there is a queue); the front-of-queue assumption is not what carries those fills. The optimism is that a
-quote improving on the book is assumed to rest untouched until the print, judged against snapshots up to 5 minutes
-old (plus the fetch lag below). Being inside the book converted into a fill only
+What it suggests: 82% of the 112 comparable fills were priced better than the displayed best. An earlier version of
+this file concluded that the front-of-queue assumption is not what carries those fills. **That is withdrawn.** It rested
+on 112 fills from one day, and "better than the displayed best" also counts a quote at or through the opposite side.
+The 24 days of real quotes below put 41% of maker fills at or beyond the opposite best, 19% inside the spread, 39% at
+the best price and 1% behind it. A quote improving on the book is also assumed to rest untouched until the print, judged
+against snapshots up to 5 minutes old (plus the fetch lag below). Being inside the book converted into a fill only
 0.2% of the time within five minutes. The recorded book's mid sits above A's `ssvi` reference by about 2 vol points
 on average (A's surface itself sits about 1.3 vol points above DVOL), more at short tenor, but the median is small
 and the mean is carried by a few large offsets. **One day proves little**: it is 245 snapshots of a single day,
@@ -409,8 +429,9 @@ Brackets are 95% intervals from resampling whole days.
 
   On average the price moves against the maker fills and towards the crossed ones.
 - **Where maker fills stood in the book just before the print** (1,979): 41% at or beyond the opposite best price, 19%
-  inside the spread, 39% at the best price, 1% behind it. Possible causes of the 41%, not separated here: the model
-  priced the option past the market, its inputs were stale, or the market moved within the 1 s latency.
+  inside the spread, 39% at the best price, 1% behind it. A quote at or beyond the opposite best could not have been
+  resting beside that book, so 41% of maker fills do not fit the recorded market. Possible causes, not separated here:
+  the model priced the option past the market, its inputs were stale, or the market moved within the 1 s latency.
 
 So "it earned a spread and inventory took it back" is a statement about the model's own accounts, not about the market.
 This does not change the holdout P&L.
