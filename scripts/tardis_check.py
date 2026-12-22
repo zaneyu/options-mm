@@ -132,7 +132,7 @@ def fetch(results: Path, days) -> None:
         if dst.is_file():
             continue
         raw = root / f"{day}.csv.gz"
-        subprocess.run(["curl", "-fsS", "--retry", "3", "-o", str(raw), URL.format(pd.Timestamp(day))], check=True)
+        subprocess.run(["curl", "-fsSL", "--retry", "3", "-o", str(raw), URL.format(pd.Timestamp(day))], check=True)
         q = read_quotes(raw, set(day_fills(results, day)["inst"].astype(str)))
         q.to_parquet(dst.with_suffix(".tmp"))
         dst.with_suffix(".tmp").rename(dst)
