@@ -24,6 +24,7 @@ URL = "https://datasets.tardis.dev/v1/deribit/quotes/{:%Y/%m/%d}/OPTIONS.csv.gz"
 REPS, SEED = 10_000, 20261222
 DAY_MS = 86_400_000
 MARKOUTS = {"60s": 60_000, "300s": 300_000}
+EPS = 1e-9  # coin; the simulator's prices are k * tick, the files' are parsed decimals
 REPO = Path(__file__).resolve().parents[1]
 
 
@@ -67,7 +68,8 @@ def read_quotes(path, symbols) -> pd.DataFrame:
 def value_fills(fills: pd.DataFrame, quotes: pd.DataFrame) -> pd.DataFrame:
     """``fills`` (original order) with the last top of book strictly before the print (``bid``, ``ask``, ``age_s``),
     ``edge_book`` = our_side * (mid - price) * S * qty in USD, the same against the mid 60 s and 300 s later
-    (``mark_*``; NaN past the day's end), and ``place``: where our price stood in that book."""
+    (``mark_*``; NaN past the day's end), and ``place``: where a maker fill's price stood in that
+    book."""
     f = fills.reset_index(drop=True).assign(inst=lambda d: d["inst"].astype(str), _row=lambda d: np.arange(len(d)))
     q = quotes.assign(inst=quotes["inst"].astype(str), q_ts=quotes["ts"])
     end = (f["t_ms"] // DAY_MS + 1) * DAY_MS
@@ -87,8 +89,10 @@ def value_fills(fills: pd.DataFrame, quotes: pd.DataFrame) -> pd.DataFrame:
         out[f"mark_{name}"] = v.where(f["t_ms"] + h < end)
     near, far = np.where(side > 0, out["bid"], -out["ask"]), np.where(side > 0, out["ask"], -out["bid"])
     p = side * out["price"].to_numpy(float)
-    place = np.select([p >= far, p > near, p == near], ["through_far_touch", "inside", "at_touch"], "behind")
-    out["place"] = np.where(np.isfinite(out["edge_book"]), place, None)
+    place = np.select([p >= far - EPS, p > near + EPS, p >= near - EPS], ["through_far_touch", "inside", "at_touch"],
+                      "behind")
+    # a crossed fill is a take at the print's price, not a resting quote: it has no place in the book
+    out["place"] = np.where(np.isfinite(out["edge_book"]) & (out["kind"] == "maker"), place, None)
     return out.drop(columns="_row")
 
 
@@ -115,7 +119,8 @@ def summarise(v: pd.DataFrame, reps: int = REPS, seed: int = SEED) -> dict:
             "gap": mean_ci(d["edge_ref"] - d["edge_book"]),
             "edge_book_net_fee": mean_ci(d["edge_book"] - d["fee"] * d["S"]),
             **{f"mark_{k}": mean_ci(d[f"mark_{k}"]) for k in MARKOUTS},
-            "place": {k: float((d["place"] == k).mean()) for k in ("behind", "at_touch", "inside", "through_far_touch")},
+            "place_maker": {"n": int(d["place"].notna().sum())} | {
+                k: int((d["place"] == k).sum()) for k in ("behind", "at_touch", "inside", "through_far_touch")},
             "median_quote_age_s": float(d["age_s"].median())}
     return out
 

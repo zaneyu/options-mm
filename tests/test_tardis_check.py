@@ -42,7 +42,8 @@ def test_markouts_read_the_later_book_and_stop_at_midnight():
 
 
 def test_missing_or_one_sided_books_are_left_out():
-    q = _quotes((T0 + 1, "A", 0.010, 0.012), (T0 - 1, "B", np.nan, 0.012))
+    """The last book counts, even if an earlier one had both sides."""
+    q = _quotes((T0 + 1, "A", 0.010, 0.012), (T0 - 9, "B", 0.010, 0.012), (T0 - 1, "B", np.nan, 0.012))
     v = tc.value_fills(_fills((T0, "A", 1, 0.01), (T0, "B", 1, 0.01), (T0, "C", 1, 0.01)), q)
     assert v["edge_book"].isna().all() and v["place"].isna().all()
     assert tc.summarise(v.assign(day="d")) == {"n_fills": 3, "n": 0, "n_days": 0}
@@ -54,6 +55,15 @@ def test_place_in_the_book_for_both_sides():
     sells = [(T0, "A", -1, p) for p in (0.013, 0.012, 0.011, 0.010)]
     want = ["behind", "at_touch", "inside", "through_far_touch"]
     assert tc.value_fills(_fills(*buys, *sells), q)["place"].tolist() == want * 2
+
+
+def test_place_allows_for_float_prices_and_skips_crossed_fills():
+    q = _quotes((T0 - 1, "A", 0.0003, 0.0006))
+    assert 3 * 1e-4 != 0.0003 and 6 * 1e-4 != 0.0006
+    f = _fills((T0, "A", 1, 3 * 1e-4), (T0, "A", 1, 6 * 1e-4), (T0, "A", -1, 6 * 1e-4), (T0, "A", -1, 3 * 1e-4))
+    assert tc.value_fills(f, q)["place"].tolist() == ["at_touch", "through_far_touch"] * 2
+    v = tc.value_fills(f.assign(kind="crossed"), q)
+    assert v["place"].isna().all() and v["edge_book"].notna().all()
 
 
 def test_intervals_resample_days():

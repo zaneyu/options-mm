@@ -35,3 +35,18 @@ Above 0 the edge is **positive**, below 0 **negative**, otherwise **unresolved**
 **Limits known now.** One day a month, always the first. 24 resampling units, 12 per half. Fills with no two-sided
 book before them are left out and counted. The fills are the simulator's, so this tests their value and their place in
 the book, not the flow they would have attracted.
+
+## Amendment, 2026-12-22, before scoring
+
+A review of the script, made while the files were downloading and before any fill was valued, changed three things. The
+primary measure is the same.
+
+- **Place in the book is reported for maker fills only,** as counts. A crossed fill is a take at the print's own price,
+  so it sits at the far side of the book, and has a negative edge against the mid, almost by construction. Crossed fills
+  stay in the primary measure because they are in the reported edge too; read the maker-only row for what quoting earned.
+- **"Through the opposite side" means the market had moved through our price** within the 1 s latency, or that the
+  model priced the option past the market. It does not show the quote could never have been posted.
+- **One-sided books:** the last book before the print is used, and a fill is left out if that book is one-sided, even
+  when an earlier one had both sides. Prices are compared with a tolerance of 1e-9 coin.
+
+(The commit before this one, `488901e`, carries this amendment's message but only made the download follow a redirect.)
