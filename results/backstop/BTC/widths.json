@@ -1,0 +1,286 @@
+{
+ "explore": [
+  {
+   "width": 1,
+   "fills": 234435,
+   "btc": 160669.0,
+   "spread": 14.6,
+   "fee": -26.4,
+   "hedge": -18.4,
+   "kept": -57.9,
+   "drift": -27.7
+  },
+  {
+   "width": 2,
+   "fills": 132968,
+   "btc": 95974.4,
+   "spread": 22.9,
+   "fee": -27.4,
+   "hedge": -22.0,
+   "kept": -62.5,
+   "drift": -36.1
+  },
+  {
+   "width": 3,
+   "fills": 82549,
+   "btc": 62378.0,
+   "spread": 30.7,
+   "fee": -27.7,
+   "hedge": -24.6,
+   "kept": -65.5,
+   "drift": -43.8
+  },
+  {
+   "width": 5,
+   "fills": 41298,
+   "btc": 33218.4,
+   "spread": 46.5,
+   "fee": -27.8,
+   "hedge": -28.0,
+   "kept": -69.5,
+   "drift": -60.2
+  },
+  {
+   "width": 8,
+   "fills": 21331,
+   "btc": 17359.4,
+   "spread": 70.1,
+   "fee": -27.8,
+   "hedge": -30.6,
+   "kept": -57.1,
+   "drift": -68.8
+  },
+  {
+   "width": 12,
+   "fills": 10736,
+   "btc": 8846.7,
+   "spread": 104.0,
+   "fee": -27.7,
+   "hedge": -32.7,
+   "kept": -40.7,
+   "drift": -84.1
+  },
+  {
+   "width": 16,
+   "fills": 5891,
+   "btc": 4996.2,
+   "spread": 139.1,
+   "fee": -27.8,
+   "hedge": -34.0,
+   "kept": -16.2,
+   "drift": -93.4
+  },
+  {
+   "width": 20,
+   "fills": 3509,
+   "btc": 2973.1,
+   "spread": 171.0,
+   "fee": -27.7,
+   "hedge": -35.2,
+   "kept": 0.9,
+   "drift": -107.2
+  },
+  {
+   "width": 30,
+   "fills": 1285,
+   "btc": 1028.5,
+   "spread": 261.4,
+   "fee": -27.8,
+   "hedge": -36.7,
+   "kept": 54.0,
+   "drift": -142.9
+  },
+  {
+   "width": 40,
+   "fills": 702,
+   "btc": 536.6,
+   "spread": 359.2,
+   "fee": -27.8,
+   "hedge": -38.3,
+   "kept": 122.3,
+   "drift": -170.8
+  },
+  {
+   "width": 60,
+   "fills": 315,
+   "btc": 223.6,
+   "spread": 554.5,
+   "fee": -28.4,
+   "hedge": -40.6,
+   "kept": 333.7,
+   "drift": -151.8
+  },
+  {
+   "width": 80,
+   "fills": 217,
+   "btc": 136.8,
+   "spread": 745.1,
+   "fee": -28.5,
+   "hedge": -43.1,
+   "kept": 504.2,
+   "drift": -169.2
+  },
+  {
+   "width": 100,
+   "fills": 159,
+   "btc": 83.5,
+   "spread": 924.6,
+   "fee": -28.8,
+   "hedge": -44.9,
+   "kept": 820.8,
+   "drift": -30.2
+  },
+  {
+   "width": 150,
+   "fills": 114,
+   "btc": 59.5,
+   "spread": 1398.5,
+   "fee": -28.7,
+   "hedge": -47.9,
+   "kept": 1279.6,
+   "drift": -42.3
+  }
+ ],
+ "test": [
+  {
+   "width": 1,
+   "fills": 437368,
+   "btc": 363556.1,
+   "spread": 10.8,
+   "fee": -22.8,
+   "hedge": -16.7,
+   "kept": -49.2,
+   "drift": -20.5
+  },
+  {
+   "width": 2,
+   "fills": 244799,
+   "btc": 211121.3,
+   "spread": 17.1,
+   "fee": -23.2,
+   "hedge": -19.7,
+   "kept": -52.5,
+   "drift": -26.8
+  },
+  {
+   "width": 3,
+   "fills": 158900,
+   "btc": 140012.0,
+   "spread": 23.0,
+   "fee": -22.9,
+   "hedge": -21.4,
+   "kept": -57.1,
+   "drift": -35.8
+  },
+  {
+   "width": 5,
+   "fills": 86375,
+   "btc": 77453.7,
+   "spread": 34.5,
+   "fee": -22.3,
+   "hedge": -23.0,
+   "kept": -62.2,
+   "drift": -51.4
+  },
+  {
+   "width": 8,
+   "fills": 46232,
+   "btc": 41488.0,
+   "spread": 52.1,
+   "fee": -21.6,
+   "hedge": -23.8,
+   "kept": -60.8,
+   "drift": -67.4
+  },
+  {
+   "width": 12,
+   "fills": 26035,
+   "btc": 23323.7,
+   "spread": 75.6,
+   "fee": -20.9,
+   "hedge": -23.5,
+   "kept": -50.0,
+   "drift": -81.2
+  },
+  {
+   "width": 16,
+   "fills": 17124,
+   "btc": 15432.4,
+   "spread": 98.8,
+   "fee": -20.4,
+   "hedge": -22.8,
+   "kept": -32.8,
+   "drift": -88.4
+  },
+  {
+   "width": 20,
+   "fills": 12335,
+   "btc": 11187.7,
+   "spread": 122.4,
+   "fee": -20.0,
+   "hedge": -21.6,
+   "kept": -11.6,
+   "drift": -92.3
+  },
+  {
+   "width": 30,
+   "fills": 6602,
+   "btc": 6017.9,
+   "spread": 179.7,
+   "fee": -19.3,
+   "hedge": -19.0,
+   "kept": 88.9,
+   "drift": -52.5
+  },
+  {
+   "width": 40,
+   "fills": 3965,
+   "btc": 3796.9,
+   "spread": 238.3,
+   "fee": -19.0,
+   "hedge": -17.4,
+   "kept": 176.2,
+   "drift": -25.7
+  },
+  {
+   "width": 60,
+   "fills": 2064,
+   "btc": 2015.9,
+   "spread": 345.9,
+   "fee": -18.2,
+   "hedge": -15.6,
+   "kept": 428.0,
+   "drift": 115.8
+  },
+  {
+   "width": 80,
+   "fills": 1305,
+   "btc": 1303.8,
+   "spread": 441.5,
+   "fee": -17.4,
+   "hedge": -14.3,
+   "kept": 626.8,
+   "drift": 216.9
+  },
+  {
+   "width": 100,
+   "fills": 907,
+   "btc": 887.1,
+   "spread": 542.1,
+   "fee": -17.0,
+   "hedge": -13.3,
+   "kept": 707.0,
+   "drift": 195.2
+  },
+  {
+   "width": 150,
+   "fills": 374,
+   "btc": 358.2,
+   "spread": 788.1,
+   "fee": -16.6,
+   "hedge": -13.2,
+   "kept": 912.7,
+   "drift": 154.5
+  }
+ ]
+}
