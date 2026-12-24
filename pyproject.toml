@@ -20,6 +20,7 @@ dependencies = [
 [project.optional-dependencies]
 viz = ["matplotlib>=3.7"]
 dev = ["pytest>=7.4", "ruff>=0.4"]
+backstop = ["numba>=0.61"]
 
 [tool.uv.sources]
 volsurface = { path = "../vol-surface", editable = true }
@@ -28,13 +29,13 @@ volsurface = { path = "../vol-surface", editable = true }
 where = ["src"]
 
 [tool.pytest.ini_options]
-pythonpath = ["src"]
+pythonpath = ["src", "."]
 testpaths = ["tests"]
 filterwarnings = ["error"]
 
 [tool.ruff]
 line-length = 120
-src = ["src", "tests", "scripts"]
+src = ["src", "tests", "scripts", "backstop"]
 
 [tool.ruff.lint]
 select = ["F"]
