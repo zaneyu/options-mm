@@ -20,7 +20,7 @@ been used, so the quote check is a post-hoc look and not a new test. Edges are b
 **A second study asked where such a maker could have an edge.** It values options at the exchange's own mark, fills a
 quote only when someone traded at a strictly worse price, and rests far from the mark (60 bp of the index). The plan and
 code were committed before the test months were computed. The result is **unresolved**: +1,534 USD a day, 95% interval
-[-103, +4,593]. Two crash hours made more than all of it; the other 19 months lost a little. Close to the mark, a fill earned
+[-103, +4,593]. Two crash evenings made more than all of it; the rest of the 19 months lost a little. Close to the mark, a fill earned
 11 USD per BTC, then lost 20 to the price and 40 to the fee and hedge. See [docs/backstop.md](docs/backstop.md).
 
 Run the tests (no market data needed; needs [uv](https://docs.astral.sh/uv/) and git):
