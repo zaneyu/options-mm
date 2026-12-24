@@ -43,3 +43,67 @@ comes only from the option's previous print; doubled hedge costs; and the result
 published totals were known. Resting quotes in about a thousand options ties up margin that is not modelled, so there
 is no return on capital here. Other makers would react. A mark can be wrong exactly when someone sweeps the book; the
 24-hour measure is there to catch that. No real order book is used: the test against one needs Tardis quotes.
+
+# Result
+
+Run once on 2026-12-24, after the plan above was committed (`6c72f5a`). Nothing above this line was changed.
+
+**Unresolved.** +1,534 USD a day 24 hours after each fill, 95% interval [-103, +4,593], on 571 days, 2,071 fills and
+2,019 BTC of options. Held to expiry with all costs: +1,837 a day [-113, +5,051], +1.05M in total.
+
+**It is two hours, not a strategy.** Without its five best days the mean is -85 a day [-288, +57].
+
+| Period | Fills | USD a day, 24 h after each fill |
+|---|---:|---:|
+| 2025-06 to 2025-11 | 416 | +564 [44, 1,538] |
+| 2025-12 to 2026-11 (the first study's holdout year) | 446 | -78 [-368, +154] |
+| 2026-12-01 to 23 | 1,209 | +34,839 [20, 114,411] |
+
+Bitcoin fell from about 115,000 to 105,000 USD in an hour on 10 October 2025 and from about 48,600 to 41,800 in two on 4 December
+2026. Those hours paid about 85,000 and 818,000 USD. The whole test paid 876,000, so the rest of it lost about 26,000.
+The +414 a day of the exploration half did not repeat.
+
+**What a fill keeps, by distance from the mark** (USD per BTC of options, test months, 24 hours later):
+
+| Width (bp) | Spread | Option fee | Opening hedge | Price then moves | Kept |
+|---:|---:|---:|---:|---:|---:|
+| 1 | +10.8 | -22.8 | -16.7 | -20.5 | -49.2 |
+| 5 | +34.5 | -22.3 | -23.0 | -51.4 | -62.2 |
+| 20 | +122.4 | -20.0 | -21.6 | -92.3 | -11.6 |
+| 60 | +345.9 | -18.2 | -15.6 | +115.8 | +428.0 |
+
+Close to the mark the price then moves against the maker by more than the spread earned, before any fee. So a lower fee
+tier alone would not have rescued quotes at 1 to 8 bp.
+
+**The other checks the plan asked for** (USD a day, 24 h):
+
+| | Mean | 95% interval |
+|---|---:|---|
+| Width 20 / 30 / 40 / 50 | -195 / +987 / +1,193 / +1,475 | each includes 0 |
+| Width 80 / 100 | +1,432 / +1,099 | each includes 0 |
+| Vol only from the option's previous print | +1,252 | [-24, +3,632] |
+| Hedge costs doubled | +1,479 | [-123, +4,476] |
+
+**After the fact** (`scripts/backstop_episodes.py`, not in the plan). Without the two crashes (21:00 to
+23:00 UTC on 10 October and 22:00 to 24:00 on 4 December) the mean is -46 a day [-247, +112].
+The uncapped book reached 1,164 BTC of options, far more than a small maker could margin. Capped at 200 BTC in all it
+makes +167 a day [-122, +503] and the December crash pays 43,000 instead of 818,000.
+
+The same breakdown without the two crash windows (`ordinary` in `widths.json`):
+
+| Width (bp) | Spread | Fee and hedge | Price then moves | Kept | Fills |
+|---:|---:|---:|---:|---:|---:|
+| 1 | +10.8 | -39.7 | -20.6 | -49.4 | 431,249 |
+| 5 | +34.1 | -46.0 | -53.2 | -65.1 | 81,226 |
+| 20 | +115.8 | -44.6 | -146.1 | -74.9 | 9,025 |
+| 60 | +322.2 | -40.2 | -321.0 | -39.0 | 791 |
+| 80 | +436.4 | -40.1 | -407.0 | -10.7 | 427 |
+| 100 | +551.7 | -39.4 | -392.1 | +120.1 | 303 |
+
+At every distance up to 80 bp the price takes back about what the spread earned or more, and the fee and hedge are then a loss. Only the
+few prints more than 100 bp from the mark leave something, on 303 fills in 19 months.
+
+**Reading it.** At public fees, passive quoting in Deribit BTC options had no edge in ordinary markets, near the mark or
+far from it. The money is in being there during a crash, with enough capital to keep quoting, and two crashes are too
+few to price. In a crash the exchange's mark, its order limits and its uptime are also least reliable, and none of that
+is in this simulation.

@@ -67,7 +67,7 @@ def main():
     base = sim.Rules()
     day, held, risk, fills, after = run(base)
     order = after.groupby([fills["t"], fills["name"], fills["side"]], observed=True).sum()
-    out = {"plan": "docs/backstop.md", "part": a.part, "start": start, "end": end, "rules": asdict(base),
+    out = {"plan": "docs/backstop.md", "part": a.part, "start": start, "end": end, "rules": {k: v for k, v in asdict(base).items() if k != "total"},
            "prints": len(o), "primary": stats(day, held, fills, after)}
     out["verdict"] = verdict(out["primary"]["day_after_ci"])
     out["money"] = {c: float(held[c].sum()) for c in sim.PARTS + ["net"]}

@@ -17,6 +17,12 @@ been used, so the quote check is a post-hoc look and not a new test. Edges are b
 
 ![Holdout: cumulative P&L and its attribution](results/holdout/BTC/figures/cum_pnl_attribution.png)
 
+**A second study asked where such a maker could have an edge.** It values options at the exchange's own mark, fills a
+quote only when someone traded at a strictly worse price, and rests far from the mark (60 bp of the index). The plan and
+code were committed before the test months were computed. The result is **unresolved**: +1,534 USD a day, 95% interval
+[-103, +4,593]. Two crash hours made more than all of it; the other 19 months lost a little. Close to the mark, a fill earned
+11 USD per BTC, then lost 20 to the price and 40 to the fee and hedge. See [docs/backstop.md](docs/backstop.md).
+
 Run the tests (no market data needed; needs [uv](https://docs.astral.sh/uv/) and git):
 
 ```bash
@@ -25,7 +31,7 @@ git clone https://github.com/zaneyu/vol-surface.git
 git -C vol-surface checkout 51164f847c3753dc12d0ddd7d551a3398a33970f
 cd options-mm
 uv venv -p 3.13
-uv pip install -e ".[dev,viz]"
+uv pip install -e ".[dev,viz,backstop]"
 .venv/bin/python -m pytest -q
 ```
 

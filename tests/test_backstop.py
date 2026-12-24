@@ -80,6 +80,8 @@ def test_limits_and_accounts():
     paid = sim.simulate(o, book, sim.Rules(clip=0.5, limit=2, band=0), FUNDING)[0]
     assert paid["net"].sum() < daily["net"].sum()
     assert (paid[["option_fees", "hedge_costs"]].sum() < 0).all()
+    capped = sim.simulate(o, book, sim.Rules(clip=0.5, limit=2, band=0, total=3), FUNDING)[1]
+    assert risk["gross"].max() > 3 >= capped["gross"].max() - 1e-9
 
 
 def test_no_free_money_when_takers_pay_exactly_the_mark():

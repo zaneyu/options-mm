@@ -21,6 +21,7 @@ class Rules:
     fee_cap: float = 0.125  # of the option price
     perp_cost: float = 6e-4  # taker fee 5 bp plus 1 bp of slippage
     delivery_fee: float = 1.5e-4
+    total: float = np.inf  # BTC of options held in all, long plus short; added after the test run, off by default
     min_days: float = 0.04  # stop quoting an hour before expiry
 
 
@@ -44,13 +45,13 @@ def candidates(o: pd.DataFrame, rules: Rules, fair=None) -> pd.DataFrame:
 
 @njit
 def _run(ft, frow, fside, fq, fmark, fS, famt, fdelta, grid, S, rate, V, D, exp_g, settle, daily_expiry,
-         clip, limit, band, ofee, cap, pcost, dfee):
+         clip, limit, band, ofee, cap, pcost, dfee, total):
     ng, n = len(grid), V.shape[0]
     pos, taken, since = np.zeros(n), np.zeros((n, 2)), np.full((n, 2), -10**15, np.int64)
     size = np.zeros(len(ft))
     part = np.zeros((ng, 6))  # edge at the mark, option fees, option moves, hedge moves, hedge costs, funding
     risk = np.zeros((ng, 3))  # net delta before hedging, gross BTC held, instruments held
-    hedge = 0.0
+    hedge = held = 0.0
     live = np.zeros(n, np.bool_)
     i = 0
     for g in range(ng - 1):
@@ -76,10 +77,14 @@ def _run(ft, frow, fside, fq, fmark, fS, famt, fdelta, grid, S, rate, V, D, exp_
                 if ft[i] - since[r, d] >= 60_000:
                     since[r, d], taken[r, d] = ft[i], 0.0
                 x = min(famt[i], clip - taken[r, d], limit + s * pos[r])
+                if -s * pos[r] >= 0:  # adds to the position
+                    x = min(x, total - held)
                 if x > 1e-9:
                     taken[r, d] += x
                     size[i] = x
+                    held -= abs(pos[r])
                     pos[r] -= s * x
+                    held += abs(pos[r])
                     live[r] = True
                     part[g, 0] += s * x * (fq[i] - fmark[i]) * fS[i]
                     part[g, 1] -= x * fS[i] * min(ofee, cap * fq[i])
@@ -93,6 +98,7 @@ def _run(ft, frow, fside, fq, fmark, fS, famt, fdelta, grid, S, rate, V, D, exp_
             if exp_g[r] == g + 1:
                 if not daily_expiry[r]:
                     part[g, 1] -= abs(pos[r]) * min(dfee * settle[r], cap * V[r, g + 1])
+                held -= abs(pos[r])
                 pos[r], live[r] = 0.0, False
             elif pos[r] == 0:
                 live[r] = False
@@ -114,7 +120,7 @@ def simulate(o, book, rules: Rules, funding: pd.DataFrame, fair=None):
         k["t"].to_numpy(), k["row"].to_numpy(), k["side"].to_numpy(), k["quote"].to_numpy(), k["mark"].to_numpy(),
         k["S"].to_numpy(), k["amount"].to_numpy(), k["delta"].to_numpy(), grid, S, rate, V, D, exp_g,
         inst["settle"].to_numpy(), week != 4, rules.clip, rules.limit, rules.band, rules.option_fee, rules.fee_cap,
-        rules.perp_cost, rules.delivery_fee)
+        rules.perp_cost, rules.delivery_fee, rules.total)
     k["size"] = size
     day = pd.to_datetime(grid // DAY * DAY, unit="ms")
     daily = pd.DataFrame(part, columns=PARTS).groupby(day).sum()
