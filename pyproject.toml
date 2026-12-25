@@ -35,7 +35,7 @@ filterwarnings = ["error"]
 
 [tool.ruff]
 line-length = 120
-src = ["src", "tests", "scripts", "backstop"]
+src = ["src", "tests", "scripts", "backstop", "weather"]
 
 [tool.ruff.lint]
 select = ["F"]

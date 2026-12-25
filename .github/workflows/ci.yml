@@ -28,6 +28,6 @@ jobs:
           uv pip install -e ".[dev,viz]"
       - working-directory: options-mm
         run: |
-          .venv/bin/ruff check src tests scripts
+          .venv/bin/ruff check src tests scripts weather
           .venv/bin/pytest -q
           .venv/bin/python scripts/check_unlock_order.py
