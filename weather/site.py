@@ -1,8 +1,7 @@
-"""Data for the web page, from the committed run: python -m weather.site explore|test OUT.json"""
+"""Data for the web page, from the committed run: python -m weather.site OUT.json"""
 import json
 import sys
 
-import numpy as np
 import pandas as pd
 
 from weather import maker, model, panel, run
@@ -45,42 +44,47 @@ def cards(q, seed=20261224):
     return out
 
 
-def main(part, path):
-    res = json.loads((run.OUT / f"{part}.json").read_text())
-    q, t, m = panel.load(*(run.EXPLORE if part == "explore" else run.TEST))
-    if part == "explore":
-        q = run.walk(q)
-        q["event"] = q.groupby(["series", "day", "ts"], sort=False).ngroup()
-    else:
-        q["fair"] = model.price(q, {int(k): v for k, v in json.loads(run.FROZEN.read_text())["fit"].items()})
-    start, end = res["period"]
+def running(q, t):
+    """Daily dollars of the rule, of the same rule without the forecast, and of buying."""
     t, r = maker.prepare(t), run.RULE
     plain = q.assign(fair=q.mid / q.groupby("event").mid.transform("sum"))
 
-    def curve(on=q, side="sell", size=r["size"]):
-        f = maker.fills(maker.quotes(on, r["margin"], r["improve"], (side,), r["until"]), t, size, 5 * size)
-        d = f.groupby("day").pnl.sum().reindex(pd.date_range(start, end), fill_value=0.0).cumsum()
-        return [0, *(int(round(v)) for v in d.iloc[6::7]), int(round(d.iloc[-1]))]
+    def daily(on, side="sell"):
+        f = maker.fills(maker.quotes(on, r["margin"], r["improve"], (side,), r["until"]), t, r["size"], r["cap"])
+        return f.groupby("day").pnl.sum()
+    return {"rule": daily(q), "plain": daily(plain), "buy": daily(q, "buy")}
 
-    curves = {"rule": curve(), "plain": curve(plain), "buy": curve(side="buy")}
-    assert abs(curves["rule"][-1] - res["primary"]["usd"]) <= 1
-    early = q[(q.hour < r["until"])].assign(n=lambda x: 1 / x.groupby(["series", "day"]).ts.transform("nunique"))
-    share = []
-    for lo, hi in ((0, .05), (.05, .1), (.1, .2), (.2, .3), (.3, .4), (.4, .6), (.6, 1)):
-        g = early[(early.mid > lo) & (early.mid <= hi)]
-        share.append([round(100 * lo), round(100 * hi), round(100 * float(np.average(g.ask, weights=g.n)), 1),
-                      round(100 * float(np.average(g.yes, weights=g.n)), 1), round(float(g.n.sum()))])
-    keep = ("period", "city_days", "primary", "crossing", "resting_all", "resting_sold", "resting_bought", "log_loss",
-            "holm", "first_cities", "new_cities", "buy_side", "market_only", "all_day", "without_best_5",
-            "first_in_queue", "max_stake_day", "mean_stake_day", "worst_days", "sizes", "margins", "by_quarter",
-            "by_hour")
-    out = {"part": part, "cities": int(q.series.nunique()), **{k: res[k] for k in keep}, "curves": curves,
-           "bySize": {str(int(s)): curve(size=s) for s in (10.0, 50.0, 200.0, 1000.0)}, "asked": share, "cards": cards(q)}
+
+def main(path):
+    explore, test, after = (json.loads((run.OUT / f"{k}.json").read_text()) for k in ("explore", "test", "after"))
+    q, t, _ = panel.load(*run.EXPLORE)
+    w = run.walk(q)
+    w["event"] = w.groupby(["series", "day", "ts"], sort=False).ngroup()
+    early = running(w, t)
+    q, t, _ = panel.load(*run.TEST)
+    q["fair"] = model.price(q, {int(k): v for k, v in json.loads(run.FROZEN.read_text())["fit"].items()})
+    late = running(q, t)
+    days = pd.date_range(explore["period"][0], test["period"][1])
+    curves = {}
+    for k in early:
+        d = pd.concat([early[k], late[k]]).reindex(days, fill_value=0.0).cumsum()
+        curves[k] = [0, *(int(round(v)) for v in d.iloc[6::7]), int(round(d.iloc[-1]))]
+    assert abs(curves["rule"][-1] - explore["primary"]["usd"] - test["primary"]["usd"]) <= 2
+    keep = ("city_days", "primary", "crossing", "resting_all", "log_loss", "holm", "first_cities", "new_cities",
+            "from_6_may", "buy_side", "market_only", "first_in_queue", "sizes", "by_quarter", "max_stake_day")
+    first = json.loads((run.OUT / "first_run" / "test.json").read_text())
+    out = {"start": str(days[0].date()), "end": str(days[-1].date()), "days": len(days),
+           "split": round((pd.Timestamp(run.TEST[0]) - days[0]).days / len(days), 4),
+           "explore": {k: explore[k] for k in ("city_days", "primary", "crossing", "market_only")},
+           "test": {k: test[k] for k in keep}, "firstRun": first["primary"],
+           "crossingLate": after["crossing_from_6_may"], "curves": curves,
+           "quarters": [[r["quarter"], r["offers_sum"], r["weight_forecast"], (r["rule"] or {}).get("cents"),
+                         r["resting"]["cents"]] for r in after["quarters"] if r["first_cities"]],
+           "cards": cards(q)}
     with open(path, "w") as f:
         f.write(json.dumps(out, separators=(",", ":")) + "\n")
-    print({k: v[-1] for k, v in curves.items()}, {k: v[-1] for k, v in out["bySize"].items()}, share, len(out["cards"]))
-    print(out["cards"][0])
+    print({k: (max(v), v[-1]) for k, v in curves.items()}, len(out["cards"]), out["split"])
 
 
 if __name__ == "__main__":
-    main(*sys.argv[1:])
+    main(sys.argv[1])
