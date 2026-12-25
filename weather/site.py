@@ -78,6 +78,7 @@ def main(path):
            "explore": {k: explore[k] for k in ("city_days", "primary", "crossing", "market_only")},
            "test": {k: test[k] for k in keep}, "firstRun": first["primary"],
            "crossingLate": after["crossing_from_6_may"], "curves": curves,
+           "sums": {k: [int(round(early[k].sum())), int(round(late[k].sum()))] for k in early},
            "quarters": [[r["quarter"], r["offers_sum"], r["weight_forecast"], (r["rule"] or {}).get("cents"),
                          r["resting"]["cents"]] for r in after["quarters"] if r["first_cities"]],
            "cards": cards(q)}
