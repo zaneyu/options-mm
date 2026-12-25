@@ -55,7 +55,14 @@ def load(start, end):
     t = t[t.ticker.isin(m.ticker)]
     cols = ["ticker", "series", "station", "day", "day_ts", "yes", "strike_type", "floor_strike", "cap_strike",
             "brackets"]
-    return hourly(c, m[cols], forecasts()), t, m
+    fc = forecasts()
+    days = m[["station", "day"]].drop_duplicates()
+    for run, f in fc.items():
+        have = days.merge(f[["station", "day"]], how="left", indicator=True)
+        share = have._merge.eq("both").groupby(have.day.dt.to_period("M")).mean()
+        if (share < 0.9).any():
+            raise ValueError(f"{run} forecasts are missing for {share[share < 0.9].round(2).to_dict()}")
+    return hourly(c, m[cols], fc), t, m
 
 
 def resting(t, m):

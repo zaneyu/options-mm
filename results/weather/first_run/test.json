@@ -1,0 +1,1010 @@
+{
+ "period": [
+  "2026-01-01",
+  "2026-12-23"
+ ],
+ "rule": {
+  "margin": 0.02,
+  "improve": false,
+  "size": 50.0,
+  "cap": 250.0,
+  "until": 10
+ },
+ "city_days": 2127,
+ "primary": {
+  "days": 357,
+  "fills": 31195,
+  "contracts": 1051387,
+  "usd": 10508,
+  "usd_day": 29.43,
+  "usd_day_ci": [
+   7.44,
+   53.54
+  ],
+  "cents": 0.999,
+  "p": 0.0028,
+  "cents_ci": [
+   0.298,
+   1.705
+  ]
+ },
+ "max_stake_day": 10100,
+ "mean_stake_day": 6623,
+ "worst_days": [
+  -572.0,
+  -556.0,
+  -540.0,
+  -515.0,
+  -460.0
+ ],
+ "best_days": [
+  896.0,
+  913.0,
+  992.0,
+  1028.0,
+  1243.0
+ ],
+ "without_best_5": {
+  "days": 357,
+  "fills": 29734,
+  "contracts": 1002035,
+  "usd": 5436,
+  "usd_day": 15.23,
+  "usd_day_ci": [
+   -2.15,
+   33.9
+  ],
+  "cents": 0.542,
+  "p": 0.0462,
+  "cents_ci": [
+   -0.085,
+   1.174
+  ]
+ },
+ "crossing": {
+  "days": 357,
+  "fills": 4048,
+  "contracts": 202400,
+  "usd": 5731,
+  "usd_day": 16.05,
+  "usd_day_ci": [
+   7.65,
+   25.47
+  ],
+  "cents": 2.831,
+  "p": 0.0002,
+  "cents_ci": [
+   1.66,
+   3.86
+  ]
+ },
+ "resting_all": {
+  "days": 357,
+  "fills": 25469290,
+  "contracts": 655290529,
+  "usd": 2851786,
+  "usd_day": 7988.2,
+  "usd_day_ci": [
+   5566.4,
+   10519.92
+  ],
+  "cents": 0.435,
+  "p": 0.0001,
+  "cents_ci": [
+   0.314,
+   0.55
+  ]
+ },
+ "resting_sold": {
+  "days": 357,
+  "fills": 14554017,
+  "contracts": 439987149,
+  "usd": 3441354,
+  "usd_day": 9639.65,
+  "usd_day_ci": [
+   7483.49,
+   11866.46
+  ],
+  "cents": 0.782,
+  "p": 0.0001,
+  "cents_ci": [
+   0.628,
+   0.935
+  ]
+ },
+ "resting_bought": {
+  "days": 357,
+  "fills": 10915273,
+  "contracts": 215303380,
+  "usd": -589568,
+  "usd_day": -1651.45,
+  "usd_day_ci": [
+   -3491.07,
+   -42.99
+  ],
+  "cents": -0.274,
+  "p": 0.9783,
+  "cents_ci": [
+   -0.591,
+   -0.007
+  ]
+ },
+ "log_loss": {
+  "market": 0.9782,
+  "fcst": 1.5414,
+  "fair": 0.9656,
+  "p": 0.0003,
+  "gain_over_market": 0.0116,
+  "gain_ci": [
+   0.0052,
+   0.0171
+  ]
+ },
+ "first_cities": {
+  "days": 357,
+  "fills": 15365,
+  "contracts": 560692,
+  "usd": 7951,
+  "usd_day": 22.27,
+  "usd_day_ci": [
+   5.53,
+   40.58
+  ],
+  "cents": 1.418,
+  "p": 0.0044,
+  "cents_ci": [
+   0.403,
+   2.451
+  ]
+ },
+ "new_cities": {
+  "days": 357,
+  "fills": 15830,
+  "contracts": 490694,
+  "usd": 2556,
+  "usd_day": 7.16,
+  "usd_day_ci": [
+   -4.67,
+   18.48
+  ],
+  "cents": 0.521,
+  "p": 0.10759,
+  "cents_ci": [
+   -0.351,
+   1.287
+  ]
+ },
+ "buy_side": {
+  "days": 357,
+  "fills": 17820,
+  "contracts": 515496,
+  "usd": 6730,
+  "usd_day": 18.85,
+  "usd_day_ci": [
+   -0.55,
+   38.59
+  ],
+  "cents": 1.305,
+  "p": 0.0285,
+  "cents_ci": [
+   -0.041,
+   2.525
+  ]
+ },
+ "first_in_queue": {
+  "days": 357,
+  "fills": 48257,
+  "contracts": 1455527,
+  "usd": 26320,
+  "usd_day": 73.73,
+  "usd_day_ci": [
+   35.6,
+   116.94
+  ],
+  "cents": 1.808,
+  "p": 0.0001,
+  "cents_ci": [
+   1.089,
+   2.49
+  ]
+ },
+ "improve": {
+  "days": 357,
+  "fills": 32126,
+  "contracts": 1024369,
+  "usd": 11293,
+  "usd_day": 31.63,
+  "usd_day_ci": [
+   7.36,
+   59.0
+  ],
+  "cents": 1.102,
+  "p": 0.0046,
+  "cents_ci": [
+   0.291,
+   1.87
+  ]
+ },
+ "market_only": {
+  "days": 357,
+  "fills": 25876,
+  "contracts": 882430,
+  "usd": -15033,
+  "usd_day": -42.11,
+  "usd_day_ci": [
+   -67.19,
+   -20.38
+  ],
+  "cents": -1.704,
+  "p": 1.0,
+  "cents_ci": [
+   -2.38,
+   -1.043
+  ]
+ },
+ "all_day": {
+  "days": 357,
+  "fills": 41279,
+  "contracts": 1437456,
+  "usd": 1159,
+  "usd_day": 3.25,
+  "usd_day_ci": [
+   -16.77,
+   22.78
+  ],
+  "cents": 0.081,
+  "p": 0.37426,
+  "cents_ci": [
+   -0.422,
+   0.573
+  ]
+ },
+ "margins": {
+  "0.0": {
+   "days": 357,
+   "fills": 50571,
+   "contracts": 1692068,
+   "usd": 4739,
+   "usd_day": 13.27,
+   "usd_day_ci": [
+    -5.68,
+    32.71
+   ],
+   "cents": 0.28,
+   "p": 0.08659,
+   "cents_ci": [
+    -0.126,
+    0.685
+   ]
+  },
+  "0.01": {
+   "days": 357,
+   "fills": 43068,
+   "contracts": 1446462,
+   "usd": 10387,
+   "usd_day": 29.09,
+   "usd_day_ci": [
+    6.35,
+    53.81
+   ],
+   "cents": 0.718,
+   "p": 0.0052,
+   "cents_ci": [
+    0.169,
+    1.253
+   ]
+  },
+  "0.02": {
+   "days": 357,
+   "fills": 31195,
+   "contracts": 1051387,
+   "usd": 10508,
+   "usd_day": 29.43,
+   "usd_day_ci": [
+    7.44,
+    53.54
+   ],
+   "cents": 0.999,
+   "p": 0.0028,
+   "cents_ci": [
+    0.298,
+    1.705
+   ]
+  },
+  "0.03": {
+   "days": 357,
+   "fills": 21219,
+   "contracts": 720483,
+   "usd": 10086,
+   "usd_day": 28.25,
+   "usd_day_ci": [
+    9.07,
+    51.06
+   ],
+   "cents": 1.4,
+   "p": 0.0016,
+   "cents_ci": [
+    0.515,
+    2.361
+   ]
+  },
+  "0.05": {
+   "days": 357,
+   "fills": 9565,
+   "contracts": 325939,
+   "usd": 5739,
+   "usd_day": 16.08,
+   "usd_day_ci": [
+    -4.39,
+    38.14
+   ],
+   "cents": 1.761,
+   "p": 0.06359,
+   "cents_ci": [
+    -0.512,
+    3.935
+   ]
+  },
+  "0.08": {
+   "days": 357,
+   "fills": 2854,
+   "contracts": 98710,
+   "usd": 1599,
+   "usd_day": 4.48,
+   "usd_day_ci": [
+    -4.55,
+    15.04
+   ],
+   "cents": 1.62,
+   "p": 0.17628,
+   "cents_ci": [
+    -1.691,
+    5.321
+   ]
+  }
+ },
+ "sizes": {
+  "10.0": {
+   "days": 357,
+   "fills": 28426,
+   "contracts": 247565,
+   "usd": 3093,
+   "usd_day": 8.67,
+   "usd_day_ci": [
+    2.68,
+    15.34
+   ],
+   "cents": 1.25,
+   "p": 0.0007,
+   "cents_ci": [
+    0.455,
+    2.033
+   ]
+  },
+  "50.0": {
+   "days": 357,
+   "fills": 31195,
+   "contracts": 1051387,
+   "usd": 10508,
+   "usd_day": 29.43,
+   "usd_day_ci": [
+    7.44,
+    53.54
+   ],
+   "cents": 0.999,
+   "p": 0.0028,
+   "cents_ci": [
+    0.298,
+    1.705
+   ]
+  },
+  "200.0": {
+   "days": 357,
+   "fills": 34057,
+   "contracts": 3014868,
+   "usd": 10417,
+   "usd_day": 29.18,
+   "usd_day_ci": [
+    -32.18,
+    90.59
+   ],
+   "cents": 0.346,
+   "p": 0.18088,
+   "cents_ci": [
+    -0.411,
+    1.072
+   ]
+  },
+  "1000.0": {
+   "days": 357,
+   "fills": 36186,
+   "contracts": 6463593,
+   "usd": -19234,
+   "usd_day": -53.88,
+   "usd_day_ci": [
+    -244.76,
+    120.08
+   ],
+   "cents": -0.298,
+   "p": 0.71593,
+   "cents_ci": [
+    -1.336,
+    0.678
+   ]
+  }
+ },
+ "by_price": {
+  "(0.0, 0.1]": {
+   "days": 357,
+   "fills": 8372,
+   "contracts": 287244,
+   "usd": 6442,
+   "usd_day": 18.04,
+   "usd_day_ci": [
+    7.85,
+    29.32
+   ],
+   "cents": 2.243,
+   "p": 0.0001,
+   "cents_ci": [
+    1.218,
+    3.151
+   ]
+  },
+  "(0.1, 0.2]": {
+   "days": 357,
+   "fills": 8491,
+   "contracts": 283497,
+   "usd": -408,
+   "usd_day": -1.14,
+   "usd_day_ci": [
+    -13.67,
+    11.25
+   ],
+   "cents": -0.144,
+   "p": 0.57594,
+   "cents_ci": [
+    -1.717,
+    1.474
+   ]
+  },
+  "(0.2, 0.35]": {
+   "days": 357,
+   "fills": 9664,
+   "contracts": 319407,
+   "usd": 1422,
+   "usd_day": 3.98,
+   "usd_day_ci": [
+    -7.23,
+    17.59
+   ],
+   "cents": 0.445,
+   "p": 0.27327,
+   "cents_ci": [
+    -0.875,
+    1.922
+   ]
+  },
+  "(0.35, 0.5]": {
+   "days": 357,
+   "fills": 3769,
+   "contracts": 129013,
+   "usd": 2021,
+   "usd_day": 5.66,
+   "usd_day_ci": [
+    -2.5,
+    14.58
+   ],
+   "cents": 1.567,
+   "p": 0.09079,
+   "cents_ci": [
+    -0.74,
+    3.939
+   ]
+  },
+  "(0.5, 0.65]": {
+   "days": 357,
+   "fills": 681,
+   "contracts": 24480,
+   "usd": 832,
+   "usd_day": 2.33,
+   "usd_day_ci": [
+    -2.63,
+    7.5
+   ],
+   "cents": 3.399,
+   "p": 0.18988,
+   "cents_ci": [
+    -4.082,
+    10.717
+   ]
+  },
+  "(0.65, 1.0]": {
+   "days": 357,
+   "fills": 218,
+   "contracts": 7747,
+   "usd": 199,
+   "usd_day": 0.56,
+   "usd_day_ci": [
+    -1.13,
+    2.21
+   ],
+   "cents": 2.569,
+   "p": 0.25117,
+   "cents_ci": [
+    -5.581,
+    10.361
+   ]
+  }
+ },
+ "by_hour": {
+  "(-48, -4]": {
+   "days": 357,
+   "fills": 12684,
+   "contracts": 416517,
+   "usd": 5328,
+   "usd_day": 14.92,
+   "usd_day_ci": [
+    2.59,
+    28.43
+   ],
+   "cents": 1.279,
+   "p": 0.0081,
+   "cents_ci": [
+    0.251,
+    2.332
+   ]
+  },
+  "(-4, 5]": {
+   "days": 357,
+   "fills": 11938,
+   "contracts": 393502,
+   "usd": 1012,
+   "usd_day": 2.83,
+   "usd_day_ci": [
+    -9.15,
+    16.08
+   ],
+   "cents": 0.257,
+   "p": 0.33977,
+   "cents_ci": [
+    -0.853,
+    1.495
+   ]
+  },
+  "(5, 10]": {
+   "days": 357,
+   "fills": 8152,
+   "contracts": 299727,
+   "usd": 3764,
+   "usd_day": 10.54,
+   "usd_day_ci": [
+    1.84,
+    20.27
+   ],
+   "cents": 1.256,
+   "p": 0.0068,
+   "cents_ci": [
+    0.24,
+    2.322
+   ]
+  },
+  "(10, 14]": {
+   "days": 357,
+   "fills": 6325,
+   "contracts": 243032,
+   "usd": -5018,
+   "usd_day": -14.05,
+   "usd_day_ci": [
+    -22.93,
+    -6.15
+   ],
+   "cents": -2.065,
+   "p": 0.9999,
+   "cents_ci": [
+    -2.857,
+    -1.216
+   ]
+  },
+  "(14, 48]": {
+   "days": 357,
+   "fills": 2180,
+   "contracts": 84677,
+   "usd": -3927,
+   "usd_day": -11.0,
+   "usd_day_ci": [
+    -17.76,
+    -5.17
+   ],
+   "cents": -4.638,
+   "p": 1.0,
+   "cents_ci": [
+    -7.149,
+    -2.498
+   ]
+  }
+ },
+ "by_quarter": {
+  "2026Q1": {
+   "days": 90,
+   "fills": 21542,
+   "contracts": 738233,
+   "usd": 4761,
+   "usd_day": 52.9,
+   "usd_day_ci": [
+    -3.7,
+    104.82
+   ],
+   "cents": 0.645,
+   "p": 0.0331,
+   "cents_ci": [
+    -0.044,
+    1.304
+   ]
+  },
+  "2026Q2": {
+   "days": 91,
+   "fills": 9653,
+   "contracts": 313154,
+   "usd": 5747,
+   "usd_day": 63.16,
+   "usd_day_ci": [
+    -7.9,
+    139.01
+   ],
+   "cents": 1.835,
+   "p": 0.0391,
+   "cents_ci": [
+    -0.232,
+    3.25
+   ]
+  }
+ },
+ "by_city": {
+  "KXHIGHAUS": {
+   "days": 357,
+   "fills": 2152,
+   "contracts": 76717,
+   "usd": 2026,
+   "usd_day": 5.68,
+   "usd_day_ci": [
+    0.53,
+    11.41
+   ],
+   "cents": 2.641,
+   "p": 0.0145,
+   "cents_ci": [
+    0.28,
+    5.13
+   ]
+  },
+  "KXHIGHCHI": {
+   "days": 357,
+   "fills": 2287,
+   "contracts": 84280,
+   "usd": 397,
+   "usd_day": 1.11,
+   "usd_day_ci": [
+    -3.51,
+    5.86
+   ],
+   "cents": 0.472,
+   "p": 0.31657,
+   "cents_ci": [
+    -1.494,
+    2.574
+   ]
+  },
+  "KXHIGHDEN": {
+   "days": 357,
+   "fills": 2130,
+   "contracts": 71898,
+   "usd": 101,
+   "usd_day": 0.28,
+   "usd_day_ci": [
+    -4.95,
+    5.17
+   ],
+   "cents": 0.141,
+   "p": 0.45245,
+   "cents_ci": [
+    -2.574,
+    2.549
+   ]
+  },
+  "KXHIGHLAX": {
+   "days": 357,
+   "fills": 2279,
+   "contracts": 88806,
+   "usd": -194,
+   "usd_day": -0.54,
+   "usd_day_ci": [
+    -6.29,
+    5.29
+   ],
+   "cents": -0.218,
+   "p": 0.57914,
+   "cents_ci": [
+    -2.559,
+    2.218
+   ]
+  },
+  "KXHIGHMIA": {
+   "days": 357,
+   "fills": 2280,
+   "contracts": 86333,
+   "usd": 2220,
+   "usd_day": 6.22,
+   "usd_day_ci": [
+    0.89,
+    11.78
+   ],
+   "cents": 2.571,
+   "p": 0.0111,
+   "cents_ci": [
+    0.425,
+    4.494
+   ]
+  },
+  "KXHIGHNY": {
+   "days": 357,
+   "fills": 2321,
+   "contracts": 90828,
+   "usd": 2200,
+   "usd_day": 6.16,
+   "usd_day_ci": [
+    0.54,
+    12.51
+   ],
+   "cents": 2.422,
+   "p": 0.0151,
+   "cents_ci": [
+    0.236,
+    4.733
+   ]
+  },
+  "KXHIGHPHIL": {
+   "days": 357,
+   "fills": 1916,
+   "contracts": 61830,
+   "usd": 1200,
+   "usd_day": 3.36,
+   "usd_day_ci": [
+    -1.69,
+    8.72
+   ],
+   "cents": 1.941,
+   "p": 0.09709,
+   "cents_ci": [
+    -1.073,
+    4.87
+   ]
+  },
+  "KXHIGHTATL": {
+   "days": 357,
+   "fills": 1217,
+   "contracts": 38736,
+   "usd": 1758,
+   "usd_day": 4.92,
+   "usd_day_ci": [
+    0.45,
+    9.76
+   ],
+   "cents": 4.537,
+   "p": 0.014,
+   "cents_ci": [
+    0.479,
+    8.819
+   ]
+  },
+  "KXHIGHTBOS": {
+   "days": 357,
+   "fills": 1268,
+   "contracts": 39923,
+   "usd": -822,
+   "usd_day": -2.3,
+   "usd_day_ci": [
+    -5.55,
+    0.7
+   ],
+   "cents": -2.06,
+   "p": 0.93081,
+   "cents_ci": [
+    -4.767,
+    0.683
+   ]
+  },
+  "KXHIGHTDAL": {
+   "days": 357,
+   "fills": 1141,
+   "contracts": 35867,
+   "usd": -492,
+   "usd_day": -1.38,
+   "usd_day_ci": [
+    -7.33,
+    4.08
+   ],
+   "cents": -1.371,
+   "p": 0.67153,
+   "cents_ci": [
+    -6.927,
+    4.62
+   ]
+  },
+  "KXHIGHTDC": {
+   "days": 357,
+   "fills": 1436,
+   "contracts": 44442,
+   "usd": 116,
+   "usd_day": 0.33,
+   "usd_day_ci": [
+    -2.75,
+    3.37
+   ],
+   "cents": 0.262,
+   "p": 0.42346,
+   "cents_ci": [
+    -2.176,
+    2.885
+   ]
+  },
+  "KXHIGHTHOU": {
+   "days": 357,
+   "fills": 876,
+   "contracts": 25560,
+   "usd": 468,
+   "usd_day": 1.31,
+   "usd_day_ci": [
+    -1.01,
+    3.83
+   ],
+   "cents": 1.829,
+   "p": 0.14349,
+   "cents_ci": [
+    -1.57,
+    5.409
+   ]
+  },
+  "KXHIGHTLV": {
+   "days": 357,
+   "fills": 1449,
+   "contracts": 46474,
+   "usd": 782,
+   "usd_day": 2.19,
+   "usd_day_ci": [
+    -1.6,
+    6.14
+   ],
+   "cents": 1.683,
+   "p": 0.12679,
+   "cents_ci": [
+    -1.253,
+    4.823
+   ]
+  },
+  "KXHIGHTMIN": {
+   "days": 357,
+   "fills": 1196,
+   "contracts": 36734,
+   "usd": -744,
+   "usd_day": -2.08,
+   "usd_day_ci": [
+    -6.11,
+    1.48
+   ],
+   "cents": -2.024,
+   "p": 0.86001,
+   "cents_ci": [
+    -5.503,
+    1.701
+   ]
+  },
+  "KXHIGHTNOLA": {
+   "days": 357,
+   "fills": 1015,
+   "contracts": 27485,
+   "usd": -1036,
+   "usd_day": -2.9,
+   "usd_day_ci": [
+    -6.76,
+    0.33
+   ],
+   "cents": -3.771,
+   "p": 0.9575,
+   "cents_ci": [
+    -8.572,
+    0.491
+   ]
+  },
+  "KXHIGHTOKC": {
+   "days": 357,
+   "fills": 892,
+   "contracts": 28289,
+   "usd": 102,
+   "usd_day": 0.29,
+   "usd_day_ci": [
+    -2.86,
+    2.88
+   ],
+   "cents": 0.362,
+   "p": 0.40276,
+   "cents_ci": [
+    -3.674,
+    3.902
+   ]
+  },
+  "KXHIGHTPHX": {
+   "days": 357,
+   "fills": 1292,
+   "contracts": 41739,
+   "usd": 121,
+   "usd_day": 0.34,
+   "usd_day_ci": [
+    -3.74,
+    4.28
+   ],
+   "cents": 0.289,
+   "p": 0.42416,
+   "cents_ci": [
+    -3.542,
+    3.604
+   ]
+  },
+  "KXHIGHTSATX": {
+   "days": 357,
+   "fills": 833,
+   "contracts": 23180,
+   "usd": 835,
+   "usd_day": 2.34,
+   "usd_day_ci": [
+    -0.04,
+    4.91
+   ],
+   "cents": 3.601,
+   "p": 0.0273,
+   "cents_ci": [
+    -0.076,
+    7.233
+   ]
+  },
+  "KXHIGHTSEA": {
+   "days": 357,
+   "fills": 1480,
+   "contracts": 47099,
+   "usd": 1087,
+   "usd_day": 3.05,
+   "usd_day_ci": [
+    -1.72,
+    8.02
+   ],
+   "cents": 2.308,
+   "p": 0.10289,
+   "cents_ci": [
+    -1.435,
+    6.047
+   ]
+  },
+  "KXHIGHTSFO": {
+   "days": 357,
+   "fills": 1735,
+   "contracts": 55166,
+   "usd": 382,
+   "usd_day": 1.07,
+   "usd_day_ci": [
+    -4.57,
+    6.97
+   ],
+   "cents": 0.692,
+   "p": 0.36676,
+   "cents_ci": [
+    -3.089,
+    4.398
+   ]
+  }
+ },
+ "holm": {
+  "resting_all": 0.0003,
+  "crossing": 0.0004,
+  "log_loss": 0.0004
+ }
+}

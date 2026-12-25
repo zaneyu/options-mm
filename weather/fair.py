@@ -3,6 +3,8 @@ import numpy as np
 import pandas as pd
 from scipy.stats import t as student
 
+# On 6 May 2026 the bulletins moved an hour earlier, to 00, 06, 12 and 18 UTC. Either label is accepted and the decision
+# still waits for four hours after the old one.
 RUNS = {"noon": -11, "evening": -5, "night": 1, "morning": 7}  # bulletin hour, UTC, relative to 00:00 UTC on the climate day
 LAG = 4  # hours from the bulletin's nominal hour to the decision; bulletins are out within about an hour and a half
 WINDOW, SHRINK, DF = 90, 20.0, 6.0
@@ -11,11 +13,13 @@ WINDOW, SHRINK, DF = 90, 20.0, 6.0
 def bulletins(blend, run):
     """One forecast a station and day: the maximum for the 12 hours ending 00:00 UTC the next day."""
     b = blend.dropna(subset=["txn", "xnd"])
+    b = b[b.ftime.dt.hour == 0]
     day = (b.ftime - pd.Timedelta(days=1)).dt.tz_localize(None).dt.normalize()
-    want = day + pd.Timedelta(hours=RUNS[run])
-    ok = (b.ftime.dt.hour == 0) & (b.runtime.dt.tz_localize(None) == want)
+    early = day + pd.Timedelta(hours=RUNS[run]) - b.runtime.dt.tz_localize(None)
+    ok = early.isin([pd.Timedelta(0), pd.Timedelta(hours=1)])
     return pd.DataFrame({"station": b.station[ok], "day": day[ok], "mean": b.txn[ok].astype(float),
-                         "sd": b.xnd[ok].astype(float).clip(lower=1.0)}).drop_duplicates(["station", "day"])
+                         "sd": b.xnd[ok].astype(float).clip(lower=1.0), "early": early[ok]}).sort_values(
+        "early", kind="stable").drop_duplicates(["station", "day"]).drop(columns="early")
 
 
 def calibrate(fc, climate):

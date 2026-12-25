@@ -18,6 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 OUT, FROZEN = ROOT / "results" / "weather", ROOT / "weather" / "frozen.json"
 RULE = {"margin": 0.02, "improve": False, "size": 50.0, "cap": 250.0, "until": 10}
 EXPLORE, TEST = ("2024-01-01", "2025-12-31"), ("2026-01-01", "2026-12-23")
+FIXED = "2026-05-06"  # the first run had no forecasts from this day on (docs/weather.md)
 FIRST = [s for s, c in CITIES.items() if c.first]
 
 
@@ -69,6 +70,7 @@ def tables(q, trades, m, start, end):
         "resting_all": show(real), "resting_sold": show(real[real.sell]), "resting_bought": show(real[~real.sell]),
         "log_loss": log_loss(q),
         "first_cities": show(f[f.series.isin(FIRST)]), "new_cities": show(f[~f.series.isin(FIRST)]),
+        **({"from_6_may": maker.interval(f[f.day >= FIXED], FIXED, end)} if end > FIXED else {}),
         "buy_side": show(go(sides=("buy",))), "first_in_queue": show(go(touch=True)), "improve": show(go(improve=True)),
         "market_only": show(go(on=q.assign(fair=q.mid / q.groupby("event").mid.transform("sum")))),
         "all_day": show(go(until=None)),

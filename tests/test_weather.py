@@ -40,6 +40,11 @@ def test_bulletin_is_the_right_run_for_the_right_day():
                       "ftime": pd.to_datetime(["2025-03-03 00:00", "2025-03-03 00:00", "2025-03-02 12:00"], utc=True)})
     f = fair.bulletins(b, "evening")
     assert f[["day", "mean"]].values.tolist() == [[pd.Timestamp("2025-03-02"), 70.0]]
+    hour = pd.Timedelta(hours=1)
+    moved = b.assign(runtime=b.runtime - hour, txn=b.txn + 1)
+    assert fair.bulletins(moved, "evening")["mean"].tolist() == [71.0]  # the label used from May 2026
+    assert fair.bulletins(pd.concat([moved, b]), "evening")["mean"].tolist() == [70.0]
+    assert len(fair.bulletins(b.assign(runtime=b.runtime + hour), "evening")) == 0  # never a later one
 
 
 def test_model_prices_add_up_and_the_fit_finds_the_weights():

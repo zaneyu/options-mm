@@ -70,3 +70,15 @@ the queue; margins; sizes; by price, hour, quarter and city; without the five be
 Quotes are the last ones of each hour. The bid's size is not known, so hitting it for 50 contracts is assumed. Nobody reacts to our orders. The strict rule
 misses fills at our own price, which are the better ones. Orders are cancelled only on the hour. Dollars are small because the size
 is: this is a market where 200 contracts an order is already too many. The author knew that prediction markets are said to overprice long shots.
+
+# Amendment, after a first run that stopped in May
+
+Written on 2026-12-24, after a first run and before any result from 6 May 2026 on was computed.
+
+The first run priced only 2,127 city-days and traded nothing after 5 May. On 6 May the Weather Service moved the hour on its bulletins from
+01, 07, 13 and 19 UTC to 00, 06, 12 and 18, and the code matched the hour exactly, so there was no forecast from then on. The code now
+accepts either label. The decision times, the rule and the fitted numbers are the same. Loading now stops if a month lacks forecasts.
+
+The first run is kept in `results/weather/first_run/`. For 1 January to 5 May it showed +29.4 USD a day over the 357 days of the period [7.4,
+53.5], and all three secondary questions passed. The second run covers the whole period, as planned. The days from 6 May are also reported alone, because
+nobody had seen them when the fix was made.
