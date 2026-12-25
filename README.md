@@ -23,6 +23,11 @@ code were committed before the test months were computed. The result is **unreso
 [-103, +4,593]. Two crash evenings made more than all of it; the rest of the 19 months lost a little. Close to the mark, a fill earned
 11 USD per BTC, then lost 20 to the price and 40 to the fee and hedge. See [docs/backstop.md](docs/backstop.md).
 
+**A third study sold weather options instead.** Kalshi publishes real quotes, trades and settlements for options on tomorrow's high
+temperature, so nothing about the market is assumed. Pricing the six brackets of a day with the free official forecast and selling only what
+was dear made 25 USD a day on 2024 and 2025. On 2026 it is unresolved at -42 a day [-87, +3]: it made money until spring and lost
+from summer on, as the market's prices took in the forecast. See [docs/weather.md](docs/weather.md).
+
 Run the tests (no market data needed; needs [uv](https://docs.astral.sh/uv/) and git):
 
 ```bash

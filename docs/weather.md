@@ -82,3 +82,74 @@ accepts either label. The decision times, the rule and the fitted numbers are th
 The first run is kept in `results/weather/first_run/`. For 1 January to 5 May it showed +29.4 USD a day over the 357 days of the period [7.4,
 53.5], and all three secondary questions passed. The second run covers the whole period, as planned. The days from 6 May are also reported alone, because
 nobody had seen them when the fix was made.
+
+---
+
+# Result
+
+Added on 2026-12-24 after the second run (`results/weather/test.json`, from commit `9b033eb`). Nothing above this line was changed.
+
+**Unresolved, and pointing down.** -42.4 USD a day, 95% interval [-87.4, +2.8], on 357 days, 6,747 city-days, 75,964 fills and 2.5 million
+contracts. From 6 May on, the days nobody had seen, it lost: **-110.5 a day [-155.9, -66.1]**.
+
+| Quarter of 2026 | USD a day | 95% interval | Cents a contract |
+|---|---:|---|---:|
+| First | +52.9 | [-3.7, 104.8] | +0.65 |
+| Second | +53.1 | [-28.1, 138.6] | +0.68 |
+| Third | -143.6 | [-216.5, -74.7] | -1.97 |
+| Fourth, to 23 December | -137.2 | [-214.0, -68.1] | -2.68 |
+
+The first run, cut off by the bug, had said +29.4 [7.4, 53.5]. **The missing half of the year was the losing half.**
+
+**Secondary questions.** All three pass Holm over the year, and the year hides the same turn.
+
+| | Year | Holm p |
+|---|---|---:|
+| 1. Hitting the bid, fee paid | +11.9 USD a day [0.6, 23.4] | 0.020 |
+| 2. Log loss against the market's own prices | better by 0.0066 [0.0037, 0.0095] | 0.0003 |
+| 3. Everybody with an order resting | +0.44 cents a contract [0.31, 0.55] | 0.0003 |
+
+Hitting the bid from 6 May on made -6.5 a day [-16.5, +3.2].
+
+**The other checks the plan asked for** (USD a day):
+
+| | Mean | 95% interval |
+|---|---:|---|
+| Seven old cities / thirteen new ones | +4.3 / -46.7 | [-20.5, 30.2] / [-74.4, -19.5] |
+| Without the forecast | -105.4 | [-135.8, -76.6] |
+| Buying under fair value | -20.2 | [-51.2, 10.9] |
+| Quoting all day | -122.7 | [-167.4, -78.4] |
+| First in the queue | +32.6 | [-25.4, 92.3] |
+| Margin 0 / 1 / 3 / 5 / 8 cents | -93 / -56 / -22 / -1 / +4 | only 0 and 1 exclude 0 |
+| 10 / 200 / 1,000 contracts an order | -4 / -252 / -816 | 200 and 1,000 exclude 0 |
+| Without the five best days | -56.6 | [-97.3, -16.3] |
+
+The most collateral a day's sales needed was 10,100 USD, counted bracket by bracket.
+
+# Why it stopped
+
+After the fact (`weather/after.py`), so this explains and does not test. The seven old cities, evening before to 10:00:
+
+| Quarter | The six best offers add up to | Weight the forecast deserves (b) | The rule, cents a contract |
+|---|---:|---:|---:|
+| 2024 Q1 | 1.48 | 0.42 | |
+| 2024 Q4 | 1.20 | 0.51 | +1.58 |
+| 2025 Q2 | 1.17 | 0.34 | +0.34 |
+| 2025 Q4 | 1.12 | 0.07 | +0.62 |
+| 2026 Q2 | 1.07 | 0.24 | +2.17 |
+| 2026 Q3 | 1.07 | 0.06 | -1.62 |
+| 2026 Q4 | 1.06 | 0.01 | -1.55 |
+
+- **The offers got cheaper.** Six offers of which exactly one pays $1 cost $1.48 in early 2024 and $1.06 in late 2026.
+- **The prices absorbed the forecast.** b is the weight that best predicts the winner, refitted each quarter. It fell from about 0.4 to about zero:
+  the public bulletin now says nothing that the price does not. The rule kept the weights of 2024 and 2025 and so kept disagreeing with a
+  market that had become right.
+- **It is not the data.** Settlement disagreed with the climate report on 2 of 6,765 city-days in 2026, and the forecast's typical miss was as large
+  as before (2.4 to 3.1 degrees). One thing did change: from May the bulletin's own error bar is a fifth to a half wider than a year before, with no larger misses, and the
+  one-year scaling adapts slowly. That made the rule's prices worse than they had to be. The refitted weights allow for it and are still near zero.
+- **Someone still earns the spread.** Everybody who had an order resting in the old cities made about half a cent a contract in every quarter of 2026. The rule,
+  which counts a fill only after the price has traded through it, lost. The difference is a place at the front of the queue and leaving in time.
+
+**Reading it.** The edge was real when it was found: the fair value beat the market's own prices on days it had not seen, and hitting quoted
+bids with it made money after fees into the spring of 2026. It was also small, about 25 USD a day, and it was gone by the summer. A test that ended in May would have
+called it a success.
